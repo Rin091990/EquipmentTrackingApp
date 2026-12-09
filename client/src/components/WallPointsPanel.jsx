@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import StatusMessage from './StatusMessage';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 
@@ -47,6 +47,8 @@ function WallPointsPanel({
   const [editForm, setEditForm] = useState(emptyPointForm);
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [portFilter, setPortFilter] = useState(null);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const pointLabelInputRef = useRef(null);
 
   const switchId = networkSwitch.id;
 
@@ -98,13 +100,18 @@ function WallPointsPanel({
     setEditForm((current) => ({ ...current, [name]: value }));
   };
 
+  const closeAddForm = () => {
+    setShowAddForm(false);
+    setNewPoint(emptyPointForm);
+  };
+
   const handleAddPoint = async (e) => {
     e.preventDefault();
 
     try {
       const response = await api.post(`/switches/${switchId}/wall-points`, newPoint);
       updatePoints((current) => [...current, response.data.row]);
-      setNewPoint(emptyPointForm);
+      closeAddForm();
       onNotify('הנקודה נשמרה בהצלחה!', 'success');
     } catch (err) {
       onRequestError(err, 'שגיאה');
@@ -162,7 +169,9 @@ function WallPointsPanel({
     if (!isAdmin) return;
     setPortFilter(null);
     setNewPoint((current) => ({ ...current, portNumber: String(port) }));
-    document.getElementById('new-point-label')?.focus();
+    setShowAddForm(true);
+    // Focus also when the form is already open and another free port is picked.
+    requestAnimationFrame(() => pointLabelInputRef.current?.focus());
   };
 
   return (
@@ -234,14 +243,15 @@ function WallPointsPanel({
         <span><i className="legend-swatch legend-free" /> פנוי</span>
         <span><i className="legend-swatch legend-used" /> משויך לנקודה</span>
         <span>לחיצה על פורט משויך מציגה רק אותו</span>
-        {isAdmin && <span>לחיצה על פורט פנוי בוחרת אותו להוספה</span>}
+        {isAdmin && <span>לחיצה על פורט פנוי פותחת הוספת נקודה</span>}
       </div>
 
-      {isAdmin && (
-        <form className="wall-point-form" onSubmit={handleAddPoint}>
+      {isAdmin && showAddForm && (
+        <form className="wall-point-form" onSubmit={handleAddPoint} aria-label="הוספת נקודה">
           <div className="form-group">
             <label htmlFor="new-point-label">נקודה בקיר:</label>
             <input
+              ref={pointLabelInputRef}
               id="new-point-label"
               name="pointLabel"
               type="text"
@@ -284,16 +294,26 @@ function WallPointsPanel({
               onChange={handleNewPointChange}
             />
           </div>
-          <button type="submit" className="btn btn-primary wall-point-submit">
-            הוסף נקודה
-          </button>
+          <div className="wall-point-form-actions">
+            <button type="submit" className="btn btn-primary wall-point-submit">
+              הוסף נקודה
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={closeAddForm}>
+              ביטול
+            </button>
+          </div>
         </form>
       )}
 
       {loading ? (
         <StatusMessage>טוען נקודות...</StatusMessage>
       ) : points.length === 0 ? (
-        <StatusMessage>עדיין לא הוגדרו נקודות ל-switch הזה.</StatusMessage>
+        !showAddForm && (
+          <StatusMessage>
+            עדיין לא הוגדרו נקודות ל-switch הזה.
+            {isAdmin && ' לחץ על פורט פנוי במפה כדי להוסיף נקודה.'}
+          </StatusMessage>
+        )
       ) : (
         <div className="table-wrapper">
           {activePortFilter && (

@@ -1166,6 +1166,22 @@ table tbody tr:hover {
   min-width: 140px;
 }
 
+.wall-point-form {
+  padding: 14px;
+  border: 1px dashed var(--brand-cyan);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+
+.wall-point-form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.wall-point-form-actions .btn-secondary {
+  padding: 12px 16px;
+}
+
 .switch-actions-column {
   width: 150px;
   text-align: center;
@@ -1422,6 +1438,10 @@ table tbody tr:hover {
   .switch-form-submit,
   .wall-point-submit {
     width: 100%;
+  }
+
+  .wall-point-form-actions {
+    flex-direction: column;
   }
 
   .wall-points-table-wrapper,
