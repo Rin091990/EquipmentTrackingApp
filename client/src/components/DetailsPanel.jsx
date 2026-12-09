@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import StatusBadge from './StatusBadge';
+import NetworkPointDialog from './NetworkPointDialog';
 
 // Words in a wall point's notes that tie it to an equipment category.
 const categoryNoteWords = {
@@ -17,11 +18,11 @@ function pickRelevantPoints(points, category) {
   return matching.length > 0 ? matching : points;
 }
 
-function NetworkPointTiles({ points }) {
+function NetworkPointTiles({ points, onOpen }) {
   if (points === null) {
     return (
       <div className="details-item details-item-network">
-        <dt>נקודת רשת</dt>
+        <dt>נקודה בקיר</dt>
         <dd>טוען...</dd>
       </div>
     );
@@ -30,24 +31,28 @@ function NetworkPointTiles({ points }) {
   if (points.length === 0) {
     return (
       <div className="details-item details-item-network details-item-network-empty">
-        <dt>נקודת רשת</dt>
+        <dt>נקודה בקיר</dt>
         <dd>לא משויך</dd>
       </div>
     );
   }
 
   return points.map((point) => (
-    <div
-      className="details-item details-item-network"
-      key={point.id}
-      title={`פורט ${point.port_number} ב-${point.switch_name}${
-        point.switch_ip ? ` (${point.switch_ip})` : ''
-      } · נקודה ${point.point_label}`}
-    >
-      <dt>נקודת רשת</dt>
-      <dd>פורט {point.port_number}</dd>
+    <div className="details-item details-item-network details-item-clickable" key={point.id}>
+      <dt>נקודה בקיר</dt>
+      <dd>
+        <button
+          type="button"
+          className="network-point-button"
+          onClick={() => onOpen(point)}
+          aria-haspopup="dialog"
+          title="הצג את כל פרטי הנקודה"
+        >
+          {point.point_label}
+        </button>
+      </dd>
       <span className="details-item-sub">
-        {point.point_label} · {point.switch_name}
+        פורט {point.port_number} · {point.switch_name}
       </span>
     </div>
   ));
@@ -69,6 +74,8 @@ function DetailsPanel({
   api,
 }) {
   const [networkPoints, setNetworkPoints] = useState(null);
+  const [openPoint, setOpenPoint] = useState(null);
+  const closePointDialog = useCallback(() => setOpenPoint(null), []);
   const rowId = detailsRow?.id;
 
   useEffect(() => {
@@ -76,6 +83,7 @@ function DetailsPanel({
 
     let cancelled = false;
     setNetworkPoints(null);
+    setOpenPoint(null);
     api
       .get(`/equipment/${rowId}/wall-points`)
       .then((response) => {
@@ -110,6 +118,7 @@ function DetailsPanel({
 
   return (
     <aside className="details-panel" aria-label="פרטי ציוד">
+      <NetworkPointDialog point={openPoint} onClose={closePointDialog} />
       <div className="details-panel-header">
         <div>
           <h3>פרטי ציוד</h3>
@@ -135,6 +144,7 @@ function DetailsPanel({
         {api && (
           <NetworkPointTiles
             points={networkPoints && pickRelevantPoints(networkPoints, detailsRow.category)}
+            onOpen={setOpenPoint}
           />
         )}
       </dl>

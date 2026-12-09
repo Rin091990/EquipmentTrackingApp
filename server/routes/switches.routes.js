@@ -224,7 +224,11 @@ router.get('/equipment/:id/wall-points', requireAuth, async (req, res) => {
   try {
     const result = await client.query(
       `SELECT w.id, w.point_label, w.port_number, w.office, w.notes,
-              s.id AS switch_id, s.name AS switch_name, s.ip_address AS switch_ip
+              w.employee_name, w.employee_email,
+              s.id AS switch_id, s.name AS switch_name, s.ip_address AS switch_ip,
+              s.manufacturer AS switch_manufacturer, s.mac_address AS switch_mac,
+              s.poe_ports AS switch_poe_ports, s.port_count AS switch_port_count,
+              s.location AS switch_location
        FROM forms f
        JOIN wall_points w
          ON w.employee_name = TRIM(f.name)

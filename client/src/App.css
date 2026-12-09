@@ -815,6 +815,110 @@ textarea:focus-visible,
   white-space: nowrap;
 }
 
+.details-item-clickable {
+  position: relative;
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.details-item-clickable:hover {
+  background: #dff4f7;
+  box-shadow: 0 4px 12px rgba(9, 184, 200, 0.18);
+}
+
+.network-point-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--brand-cyan);
+  text-underline-offset: 3px;
+}
+
+/* Make the whole tile clickable, not just the label text. */
+.network-point-button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+
+.network-point-button:focus-visible::after {
+  outline: 3px solid var(--focus-ring);
+}
+
+.network-dialog {
+  width: min(100%, 440px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+  text-align: right;
+}
+
+.network-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.network-dialog-header h2 {
+  margin: 0;
+  color: var(--brand-navy);
+  font-size: 20px;
+}
+
+.network-dialog-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.network-dialog h3 {
+  margin: 14px 0 6px;
+  color: var(--brand-navy);
+  font-size: 14px;
+}
+
+.network-dialog-list {
+  margin: 0;
+  border: 1px solid #e8edf3;
+  border-radius: 6px;
+}
+
+.network-dialog-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.network-dialog-row + .network-dialog-row {
+  border-top: 1px solid #e8edf3;
+}
+
+.network-dialog-row dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.network-dialog-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+}
+
 .details-item dt {
   color: var(--muted);
   font-size: 12px;
