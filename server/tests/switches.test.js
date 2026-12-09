@@ -234,12 +234,19 @@ describe('wall points', () => {
       .send({ pointLabel: '250-1', office: '250', portNumber: '3' });
 
     expect(res.status).toBe(201);
-    expect(__mockQuery.mock.calls[1][1]).toEqual([7, '250-1', '250', 3, null, null, null]);
+    expect(__mockQuery.mock.calls[1][1]).toEqual([
+      7, '250-1', '250', 3, null, null, null, null, null,
+    ]);
+    // The saved point is re-read with its device details.
+    expect(__mockQuery.mock.calls[2][1]).toEqual([1]);
   });
 
   it('returns 409 when the port is already used', async () => {
     const token = await loginAs(app, 'admin');
-    const duplicate = Object.assign(new Error('duplicate key'), { code: '23505' });
+    const duplicate = Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      constraint: 'wall_points_switch_port_unique',
+    });
     __mockQuery.mockResolvedValueOnce({ rows: [sampleSwitch] }).mockRejectedValueOnce(duplicate);
 
     const res = await request(app)
@@ -248,6 +255,102 @@ describe('wall points', () => {
       .send({ pointLabel: '250-2', portNumber: 3 });
 
     expect(res.status).toBe(409);
+    expect(res.body.error).toContain('פורט');
+  });
+
+  it('returns 409 when the device is already on another point', async () => {
+    const token = await loginAs(app, 'admin');
+    const duplicate = Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      constraint: 'wall_points_equipment_id_unique',
+    });
+    __mockQuery
+      .mockResolvedValueOnce({ rows: [sampleSwitch] })
+      .mockResolvedValueOnce({ rows: [{ id: 4, name: 'ניר', email: null }] })
+      .mockRejectedValueOnce(duplicate);
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ pointLabel: 'A-11', office: '250', portNumber: 4, equipmentId: 4 });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain('ציוד');
+  });
+
+  it('links equipment and takes the employee from it', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery
+      .mockResolvedValueOnce({ rows: [sampleSwitch] })
+      .mockResolvedValueOnce({ rows: [{ id: 4, name: 'ניר בן יעקב', email: 'nir@example.com' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 9 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 9, equipment_id: 4 }] });
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        pointLabel: 'A-10',
+        office: '250',
+        portNumber: 9,
+        equipmentId: '4',
+        employeeName: 'someone else',
+      });
+
+    expect(res.status).toBe(201);
+    expect(__mockQuery.mock.calls[1][1]).toEqual([4, 'הנדסה', '250']);
+    expect(__mockQuery.mock.calls[2][1]).toEqual([
+      7, 'A-10', '250', 9, null, 'ניר בן יעקב', 'nir@example.com', 4, null,
+    ]);
+    expect(res.body.row).toEqual({ id: 9, equipment_id: 4 });
+  });
+
+  it('rejects equipment from another office', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery.mockResolvedValueOnce({ rows: [sampleSwitch] }).mockResolvedValueOnce({ rows: [] });
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ pointLabel: 'A-24', office: '210', portNumber: 1, equipmentId: 4 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('210');
+    expect(__mockQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it('links an accessory from the same office', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery
+      .mockResolvedValueOnce({ rows: [sampleSwitch] })
+      .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 10 }] });
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ pointLabel: 'A-12', office: '250', portNumber: 12, accessoryId: 3 });
+
+    expect(res.status).toBe(201);
+    expect(__mockQuery.mock.calls[1][1]).toEqual([3, 'הנדסה', '250']);
+    expect(__mockQuery.mock.calls[2][1].slice(7)).toEqual([null, 3]);
+  });
+
+  it.each([
+    [{ equipmentId: 4, accessoryId: 3, office: '250' }, 'both device types'],
+    [{ equipmentId: 4 }, 'device without office'],
+    [{ equipmentId: 'abc', office: '250' }, 'invalid id'],
+  ])('rejects %o (%s)', async (overrides) => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery.mockResolvedValueOnce({ rows: [sampleSwitch] });
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ pointLabel: 'A-12', portNumber: 12, ...overrides });
+
+    expect(res.status).toBe(400);
+    expect(__mockQuery).toHaveBeenCalledTimes(1);
   });
 
   it('updates a wall point', async () => {
@@ -263,7 +366,9 @@ describe('wall points', () => {
       .send({ pointLabel: '250-1', portNumber: 5, notes: 'מדפסת' });
 
     expect(res.status).toBe(200);
-    expect(__mockQuery.mock.calls[2][1]).toEqual(['250-1', null, 5, 'מדפסת', null, null, 1]);
+    expect(__mockQuery.mock.calls[2][1]).toEqual([
+      '250-1', null, 5, 'מדפסת', null, null, null, null, 1,
+    ]);
   });
 
   it('links a wall point to an employee from the same office', async () => {
@@ -271,7 +376,7 @@ describe('wall points', () => {
     __mockQuery
       .mockResolvedValueOnce({ rows: [sampleSwitch] })
       .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] })
-      .mockResolvedValueOnce({ rows: [{ id: 2, employee_name: 'ניר' }] });
+      .mockResolvedValueOnce({ rows: [{ id: 2 }] });
 
     const res = await request(app)
       .post('/api/switches/7/wall-points')
@@ -287,7 +392,7 @@ describe('wall points', () => {
     expect(res.status).toBe(201);
     expect(__mockQuery.mock.calls[1][1]).toEqual(['הנדסה', '250', 'ניר', 'nir@example.com']);
     expect(__mockQuery.mock.calls[2][1]).toEqual([
-      7, 'A-10', '250', 9, null, 'ניר', 'nir@example.com',
+      7, 'A-10', '250', 9, null, 'ניר', 'nir@example.com', null, null,
     ]);
   });
 
@@ -336,7 +441,7 @@ describe('wall points', () => {
       .send({ pointLabel: 'A-11', portNumber: 10, employeeName: '', employeeEmail: 'x@y.com' });
 
     expect(res.status).toBe(201);
-    expect(__mockQuery.mock.calls[1][1].slice(5)).toEqual([null, null]);
+    expect(__mockQuery.mock.calls[1][1].slice(5)).toEqual([null, null, null, null]);
   });
 
   it('returns 404 when deleting a missing wall point', async () => {
@@ -356,7 +461,7 @@ describe('GET /api/equipment/:id/wall-points', () => {
     expect(res.status).toBe(401);
   });
 
-  it('returns the wall points linked to the equipment employee', async () => {
+  it('returns the wall points linked to the equipment', async () => {
     const token = await loginAs(app, 'viewer');
     const linked = { id: 2, point_label: 'A-10', port_number: 9, switch_name: 'Handasa01' };
     __mockQuery.mockResolvedValueOnce({ rows: [linked] });

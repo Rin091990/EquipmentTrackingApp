@@ -34,6 +34,7 @@ function BuildingDetailsPage({
   api,
   onNotify,
   buildingEmployees,
+  buildingDevices,
 }) {
   return (
     <div className="app-container">
@@ -95,6 +96,7 @@ function BuildingDetailsPage({
         onNotify={onNotify}
         onUnauthorized={onLogout}
         employees={buildingEmployees}
+        devices={buildingDevices}
       />
     </div>
   );

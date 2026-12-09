@@ -8,9 +8,12 @@ const categoryNoteWords = {
   phone: ['פלאפון', 'טלפון'],
 };
 
-// When the employee has several points (e.g. computer and phone), prefer the ones whose
-// notes mention this equipment's category; otherwise show all of them.
+// Points linked directly to this equipment win. Otherwise (points linked only to the
+// employee) prefer the ones whose notes mention this equipment's category.
 function pickRelevantPoints(points, category) {
+  const direct = points.filter((point) => point.direct);
+  if (direct.length > 0) return direct;
+
   const words = categoryNoteWords[category] || [];
   const matching = points.filter((point) =>
     words.some((word) => String(point.notes || '').includes(word))
