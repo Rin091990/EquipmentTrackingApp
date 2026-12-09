@@ -51,9 +51,6 @@ function NetworkPointTiles({ points, onOpen }) {
           {point.point_label}
         </button>
       </dd>
-      <span className="details-item-sub">
-        פורט {point.port_number} · {point.switch_name}
-      </span>
     </div>
   ));
 }

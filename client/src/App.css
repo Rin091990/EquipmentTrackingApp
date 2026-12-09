@@ -805,16 +805,6 @@ textarea:focus-visible,
   font-weight: 600;
 }
 
-.details-item-sub {
-  display: block;
-  margin-top: 3px;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .details-item-clickable {
   position: relative;
   transition: background 0.2s, box-shadow 0.2s;
