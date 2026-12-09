@@ -87,6 +87,7 @@ const validateSwitch = (body) => {
       ipAddress: trimOrNull(body.ipAddress),
       poePorts,
       portCount,
+      location: trimOrNull(body.location),
     },
   };
 };
@@ -103,8 +104,8 @@ router.post('/switches', requireAuth, requireAdmin, async (req, res) => {
 
     const result = await client.query(
       `INSERT INTO network_switches
-        (building, manufacturer, name, mac_address, ip_address, poe_ports, port_count)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+        (building, manufacturer, name, mac_address, ip_address, poe_ports, port_count, location)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *, 0 AS point_count`,
       [
         building,
@@ -114,6 +115,7 @@ router.post('/switches', requireAuth, requireAdmin, async (req, res) => {
         values.ipAddress,
         values.poePorts,
         values.portCount,
+        values.location,
       ]
     );
 
@@ -150,8 +152,8 @@ router.put('/switches/:id', requireAuth, requireAdmin, async (req, res) => {
     const result = await client.query(
       `UPDATE network_switches
        SET manufacturer = $1, name = $2, mac_address = $3, ip_address = $4,
-           poe_ports = $5, port_count = $6
-       WHERE id = $7
+           poe_ports = $5, port_count = $6, location = $7
+       WHERE id = $8
        RETURNING *`,
       [
         values.manufacturer,
@@ -160,6 +162,7 @@ router.put('/switches/:id', requireAuth, requireAdmin, async (req, res) => {
         values.ipAddress,
         values.poePorts,
         values.portCount,
+        values.location,
         current.id,
       ]
     );

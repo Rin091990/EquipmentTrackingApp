@@ -10,6 +10,7 @@ const emptySwitchForm = {
   ipAddress: '',
   poePorts: '',
   portCount: '24',
+  location: '',
 };
 
 const POE_OPTIONS = ['12', '24', '48'];
@@ -21,6 +22,7 @@ const toSwitchForm = (item) => ({
   ipAddress: item.ip_address || '',
   poePorts: item.poe_ports ? String(item.poe_ports) : '',
   portCount: String(item.port_count),
+  location: item.location || '',
 });
 
 const sortByName = (rows) => [...rows].sort((a, b) => a.name.localeCompare(b.name, 'he'));
@@ -252,6 +254,17 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
               value={switchForm.portCount}
               onChange={handleFormChange}
               required
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="switch-location">מיקום:</label>
+            <input
+              id="switch-location"
+              name="location"
+              type="text"
+              placeholder="למשל ארון תקשורת קומה 2"
+              value={switchForm.location}
+              onChange={handleFormChange}
             />
           </div>
           <button type="submit" className="btn btn-primary switch-form-submit">

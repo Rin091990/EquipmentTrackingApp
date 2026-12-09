@@ -1268,7 +1268,7 @@ table tbody tr:hover {
 }
 
 .switch-form {
-  grid-template-columns: repeat(6, minmax(110px, 1fr)) auto;
+  grid-template-columns: repeat(4, minmax(140px, 1fr));
 }
 
 .switch-form select {

@@ -78,6 +78,7 @@ describe('switches', () => {
         ipAddress: '10.0.0.2',
         poePorts: '24',
         portCount: '48',
+        location: ' ארון תקשורת קומה 2 ',
       });
 
     expect(res.status).toBe(201);
@@ -89,6 +90,7 @@ describe('switches', () => {
       '10.0.0.2',
       24,
       48,
+      'ארון תקשורת קומה 2',
     ]);
   });
 
@@ -190,7 +192,7 @@ describe('PUT /api/switches/:id', () => {
     expect(res.status).toBe(200);
     expect(res.body.row.point_count).toBe(4);
     expect(__mockQuery.mock.calls[1][1]).toEqual([
-      'Cisco', 'Handasa01', 'AA:BB:CC:DD:EE:FF', '10.0.0.4', 24, 24, 7,
+      'Cisco', 'Handasa01', 'AA:BB:CC:DD:EE:FF', '10.0.0.4', 24, 24, null, 7,
     ]);
   });
 });
