@@ -190,7 +190,7 @@ describe('wall points', () => {
     expect(__mockQuery.mock.calls[2][1]).toEqual(['250-1', null, 5, 'מדפסת', null, null, 1]);
   });
 
-  it('links a wall point to an employee from the same building', async () => {
+  it('links a wall point to an employee from the same office', async () => {
     const token = await loginAs(app, 'admin');
     __mockQuery
       .mockResolvedValueOnce({ rows: [sampleSwitch] })
@@ -202,29 +202,50 @@ describe('wall points', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({
         pointLabel: 'A-10',
+        office: '250',
         portNumber: 9,
         employeeName: ' ניר ',
         employeeEmail: 'nir@example.com',
       });
 
     expect(res.status).toBe(201);
-    expect(__mockQuery.mock.calls[1][1]).toEqual(['הנדסה', 'ניר', 'nir@example.com']);
+    expect(__mockQuery.mock.calls[1][1]).toEqual(['הנדסה', '250', 'ניר', 'nir@example.com']);
     expect(__mockQuery.mock.calls[2][1]).toEqual([
-      7, 'A-10', null, 9, null, 'ניר', 'nir@example.com',
+      7, 'A-10', '250', 9, null, 'ניר', 'nir@example.com',
     ]);
   });
 
-  it('rejects an employee who is not in the switch building', async () => {
+  it('rejects an employee who is not registered in the point office', async () => {
     const token = await loginAs(app, 'admin');
     __mockQuery.mockResolvedValueOnce({ rows: [sampleSwitch] }).mockResolvedValueOnce({ rows: [] });
 
     const res = await request(app)
       .post('/api/switches/7/wall-points')
       .set('Authorization', `Bearer ${token}`)
-      .send({ pointLabel: 'A-10', portNumber: 9, employeeName: 'זר', employeeEmail: 'x@y.com' });
+      .send({
+        pointLabel: 'A-24',
+        office: '210',
+        portNumber: 1,
+        employeeName: 'ניר',
+        employeeEmail: 'nir@example.com',
+      });
 
     expect(res.status).toBe(400);
+    expect(res.body.error).toContain('210');
     expect(__mockQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects an employee when no office is given', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery.mockResolvedValueOnce({ rows: [sampleSwitch] });
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ pointLabel: 'A-10', portNumber: 9, employeeName: 'ניר', employeeEmail: 'n@x.com' });
+
+    expect(res.status).toBe(400);
+    expect(__mockQuery).toHaveBeenCalledTimes(1);
   });
 
   it('ignores an employee email without a name', async () => {

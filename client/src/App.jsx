@@ -125,24 +125,20 @@ function App() {
     return sortRows(filteredRows);
   }, [buildingSearchTerm, data, selectedBuilding, sortRows]);
 
-  // Unique employees of the selected building (ignores the building search box).
+  // Employees of the selected building, one entry per office they have equipment in
+  // (ignores the building search box).
   const selectedBuildingEmployees = useMemo(() => {
     if (!selectedBuilding) return [];
 
     const employees = new Map();
     data.forEach((row) => {
       const name = String(row.name || '').trim();
-      if (!name || row.building?.trim() !== selectedBuilding) return;
+      const office = String(row.office || '').trim();
+      if (!name || !office || row.building?.trim() !== selectedBuilding) return;
 
       const email = String(row.email || '').trim();
       const key = employeeKey(name, email);
-      const office = String(row.office || '').trim();
-      const existing = employees.get(key);
-      if (!existing) {
-        employees.set(key, { key, name, email, office });
-      } else if (!existing.office && office) {
-        existing.office = office;
-      }
+      employees.set(`${key}@${office}`, { key, name, email, office });
     });
 
     return [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'he'));

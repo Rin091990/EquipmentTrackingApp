@@ -124,15 +124,16 @@ const findSwitch = async (switchId) => {
   return result.rows[0] || null;
 };
 
-// The employee must appear in the equipment records of the switch's building.
-const employeeInBuilding = async (building, name, email) => {
+// The employee must have equipment registered in the same building and office as the point.
+const employeeInOffice = async (building, office, name, email) => {
   const result = await client.query(
     `SELECT 1 FROM forms
      WHERE TRIM(building) = $1
-       AND TRIM(name) = $2
-       AND COALESCE(TRIM(email), '') = COALESCE($3, '')
+       AND TRIM(office) = $2
+       AND TRIM(name) = $3
+       AND COALESCE(TRIM(email), '') = COALESCE($4, '')
      LIMIT 1`,
-    [building, name, email]
+    [building, office, name, email]
   );
   return result.rows.length > 0;
 };
@@ -140,6 +141,7 @@ const employeeInBuilding = async (building, name, email) => {
 const validateWallPoint = async (body, networkSwitch) => {
   const pointLabel = trimOrNull(body.pointLabel);
   const portNumber = toPositiveInt(body.portNumber);
+  const office = trimOrNull(body.office);
   const employeeName = trimOrNull(body.employeeName);
   const employeeEmail = employeeName ? trimOrNull(body.employeeEmail) : null;
 
@@ -149,18 +151,22 @@ const validateWallPoint = async (body, networkSwitch) => {
     return { error: `מספר פורט חייב להיות בין 1 ל-${networkSwitch.port_count}` };
   }
 
+  if (employeeName && !office) {
+    return { error: 'כדי לשייך עובד צריך להזין משרד' };
+  }
+
   if (
     employeeName &&
-    !(await employeeInBuilding(networkSwitch.building, employeeName, employeeEmail))
+    !(await employeeInOffice(networkSwitch.building, office, employeeName, employeeEmail))
   ) {
-    return { error: `העובד ${employeeName} לא נמצא במבנה ${networkSwitch.building}` };
+    return { error: `העובד ${employeeName} לא רשום במשרד ${office}` };
   }
 
   return {
     values: {
       pointLabel,
       portNumber,
-      office: trimOrNull(body.office),
+      office,
       notes: trimOrNull(body.notes),
       employeeName,
       employeeEmail,

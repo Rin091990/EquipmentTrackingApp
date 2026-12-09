@@ -25,34 +25,33 @@ const toPayload = ({ employeeKey: key, ...form }) => {
   return { ...form, employeeName, employeeEmail };
 };
 
+// Only employees whose equipment is registered in the point's office can be linked.
 function EmployeeSelect({ id, value, onChange, employees, office, label }) {
   const officeText = String(office || '').trim();
-  const sameOffice = officeText ? employees.filter((emp) => emp.office === officeText) : [];
-  const others = officeText ? employees.filter((emp) => emp.office !== officeText) : employees;
-  // Keep a previously linked employee visible even if they no longer appear in the building.
-  const isMissing = value && !employees.some((emp) => emp.key === value);
+  const officeEmployees = officeText ? employees.filter((emp) => emp.office === officeText) : [];
+  // Keep a previously linked employee visible even if they are no longer in this office.
+  const isMissing = value && !officeEmployees.some((emp) => emp.key === value);
 
-  const renderOption = (emp) => (
-    <option key={emp.key} value={emp.key}>
-      {emp.name}
-      {emp.office && emp.office !== officeText ? ` (משרד ${emp.office})` : ''}
-    </option>
-  );
+  let placeholder = 'ללא עובד';
+  if (!officeText) placeholder = 'הזן משרד קודם';
+  else if (officeEmployees.length === 0) placeholder = `אין עובדים במשרד ${officeText}`;
 
   return (
-    <select id={id} name="employeeKey" value={value} onChange={onChange} aria-label={label}>
-      <option value="">ללא עובד</option>
-      {isMissing && <option value={value}>{JSON.parse(value)[0]} (לא נמצא במבנה)</option>}
-      {sameOffice.length > 0 ? (
-        <>
-          <optgroup label={`משרד ${officeText}`}>{sameOffice.map(renderOption)}</optgroup>
-          {others.length > 0 && (
-            <optgroup label="שאר העובדים במבנה">{others.map(renderOption)}</optgroup>
-          )}
-        </>
-      ) : (
-        others.map(renderOption)
-      )}
+    <select
+      id={id}
+      name="employeeKey"
+      value={value}
+      onChange={onChange}
+      aria-label={label}
+      disabled={!officeText && !value}
+    >
+      <option value="">{placeholder}</option>
+      {isMissing && <option value={value}>{JSON.parse(value)[0]} (לא במשרד הזה)</option>}
+      {officeEmployees.map((emp) => (
+        <option key={emp.key} value={emp.key}>
+          {emp.name}
+        </option>
+      ))}
     </select>
   );
 }
@@ -137,12 +136,14 @@ function WallPointsPanel({
     [networkSwitch.port_count]
   );
 
-  // Picking an employee fills in their office when the office field is still empty.
+  // Changing the office drops a linked employee who does not sit in the new office.
   const applyFieldChange = (current, name, value) => {
     const next = { ...current, [name]: value };
-    if (name === 'employeeKey' && value && !current.office.trim()) {
-      const employee = employees.find((emp) => emp.key === value);
-      if (employee?.office) next.office = employee.office;
+    if (name === 'office' && current.employeeKey) {
+      const stillInOffice = employees.some(
+        (emp) => emp.key === current.employeeKey && emp.office === value.trim()
+      );
+      if (!stillInOffice) next.employeeKey = '';
     }
     return next;
   };
