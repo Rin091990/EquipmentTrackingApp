@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import StatusMessage from './StatusMessage';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 import WallPointsPanel from './WallPointsPanel';
+import NetworkHistoryDialog from './NetworkHistoryDialog';
 
 const emptySwitchForm = {
   manufacturer: '',
@@ -45,6 +46,8 @@ function SwitchSection({
   const [editingSwitchId, setEditingSwitchId] = useState(null);
   const [openSwitchId, setOpenSwitchId] = useState(null);
   const [deleteCandidate, setDeleteCandidate] = useState(null);
+  const [historyRequest, setHistoryRequest] = useState(null);
+  const closeHistory = useCallback(() => setHistoryRequest(null), []);
 
   const handleRequestError = useCallback(
     (err, prefix) => {
@@ -156,21 +159,42 @@ function SwitchSection({
         onCancel={() => setDeleteCandidate(null)}
         onConfirm={confirmDeleteSwitch}
       />
+      <NetworkHistoryDialog
+        api={api}
+        request={historyRequest}
+        onClose={closeHistory}
+        onRequestError={handleRequestError}
+      />
 
       <div className="table-header">
         <h2 id="switch-section-title">
           Switches במבנה {building} ({switches.length})
         </h2>
-        {isAdmin && (
+        <div className="switch-header-actions">
           <button
             type="button"
-            className="btn btn-bulk-action"
-            onClick={showForm ? closeForm : openCreateForm}
-            aria-expanded={showForm}
+            className="btn btn-secondary"
+            onClick={() =>
+              setHistoryRequest({
+                title: `היסטוריית רשת · מבנה ${building}`,
+                scope: 'building',
+                params: { building },
+              })
+            }
           >
-            {showForm ? 'ביטול' : '+ הוסף switch'}
+            היסטוריה
           </button>
-        )}
+          {isAdmin && (
+            <button
+              type="button"
+              className="btn btn-bulk-action"
+              onClick={showForm ? closeForm : openCreateForm}
+              aria-expanded={showForm}
+            >
+              {showForm ? 'ביטול' : '+ הוסף switch'}
+            </button>
+          )}
+        </div>
       </div>
 
       {isAdmin && showForm && editingSwitchId && (
@@ -377,6 +401,7 @@ function SwitchSection({
           onPointCountChange={handlePointCountChange}
           employees={employees}
           devices={devices}
+          onOpenHistory={setHistoryRequest}
         />
       )}
     </section>

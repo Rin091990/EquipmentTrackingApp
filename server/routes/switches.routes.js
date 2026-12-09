@@ -1,6 +1,13 @@
 const express = require('express');
 const client = require('../db');
 const { requireAuth, requireAdmin } = require('../auth');
+const {
+  withTransaction,
+  diffFields,
+  recordHistory,
+  SWITCH_FIELDS,
+  POINT_FIELDS,
+} = require('../networkHistory');
 
 const router = express.Router();
 
@@ -25,6 +32,8 @@ const normalizeMac = (value) => {
   if (!/^[0-9A-F]{12}$/.test(hex)) return null;
   return hex.match(/.{2}/g).join(':');
 };
+
+const changedBy = (req) => req.user?.username || 'admin';
 
 const sendPortTaken = (res) =>
   res.status(409).json({ error: 'הפורט הזה כבר משויך לנקודה אחרת ב-switch' });
@@ -102,24 +111,39 @@ router.post('/switches', requireAuth, requireAdmin, async (req, res) => {
     const { error, values } = validateSwitch(req.body);
     if (error) return res.status(400).json({ error });
 
-    const result = await client.query(
-      `INSERT INTO network_switches
-        (building, manufacturer, name, mac_address, ip_address, poe_ports, port_count, location)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING *, 0 AS point_count`,
-      [
-        building,
-        values.manufacturer,
-        values.name,
-        values.macAddress,
-        values.ipAddress,
-        values.poePorts,
-        values.portCount,
-        values.location,
-      ]
-    );
+    const row = await withTransaction(async (db) => {
+      const result = await db.query(
+        `INSERT INTO network_switches
+          (building, manufacturer, name, mac_address, ip_address, poe_ports, port_count, location)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING *, 0 AS point_count`,
+        [
+          building,
+          values.manufacturer,
+          values.name,
+          values.macAddress,
+          values.ipAddress,
+          values.poePorts,
+          values.portCount,
+          values.location,
+        ]
+      );
+      const created = result.rows[0];
 
-    res.status(201).json({ message: 'ה-switch נשמר בהצלחה!', row: result.rows[0] });
+      await recordHistory(db, {
+        entityType: 'switch',
+        action: 'create',
+        building: created.building,
+        switchId: created.id,
+        switchName: created.name,
+        changes: diffFields(SWITCH_FIELDS, null, created),
+        changedBy: changedBy(req),
+      });
+
+      return created;
+    });
+
+    res.status(201).json({ message: 'ה-switch נשמר בהצלחה!', row });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -131,7 +155,7 @@ router.put('/switches/:id', requireAuth, requireAdmin, async (req, res) => {
     if (error) return res.status(400).json({ error });
 
     const usage = await client.query(
-      `SELECT s.id, COUNT(w.id)::int AS point_count, COALESCE(MAX(w.port_number), 0) AS max_port
+      `SELECT s.*, COUNT(w.id)::int AS point_count, COALESCE(MAX(w.port_number), 0) AS max_port
        FROM network_switches s
        LEFT JOIN wall_points w ON w.switch_id = s.id
        WHERE s.id = $1
@@ -149,27 +173,45 @@ router.put('/switches/:id', requireAuth, requireAdmin, async (req, res) => {
       });
     }
 
-    const result = await client.query(
-      `UPDATE network_switches
-       SET manufacturer = $1, name = $2, mac_address = $3, ip_address = $4,
-           poe_ports = $5, port_count = $6, location = $7
-       WHERE id = $8
-       RETURNING *`,
-      [
-        values.manufacturer,
-        values.name,
-        values.macAddress,
-        values.ipAddress,
-        values.poePorts,
-        values.portCount,
-        values.location,
-        current.id,
-      ]
-    );
+    const row = await withTransaction(async (db) => {
+      const result = await db.query(
+        `UPDATE network_switches
+         SET manufacturer = $1, name = $2, mac_address = $3, ip_address = $4,
+             poe_ports = $5, port_count = $6, location = $7
+         WHERE id = $8
+         RETURNING *`,
+        [
+          values.manufacturer,
+          values.name,
+          values.macAddress,
+          values.ipAddress,
+          values.poePorts,
+          values.portCount,
+          values.location,
+          current.id,
+        ]
+      );
+      const updated = result.rows[0];
+      const changes = diffFields(SWITCH_FIELDS, current, updated);
+
+      if (changes.length > 0) {
+        await recordHistory(db, {
+          entityType: 'switch',
+          action: 'update',
+          building: updated.building,
+          switchId: updated.id,
+          switchName: updated.name,
+          changes,
+          changedBy: changedBy(req),
+        });
+      }
+
+      return updated;
+    });
 
     res.json({
       message: 'ה-switch עודכן בהצלחה!',
-      row: { ...result.rows[0], point_count: current.point_count },
+      row: { ...row, point_count: current.point_count },
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -178,13 +220,35 @@ router.put('/switches/:id', requireAuth, requireAdmin, async (req, res) => {
 
 router.delete('/switches/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const result = await client.query('DELETE FROM network_switches WHERE id = $1', [
-      req.params.id,
-    ]);
-
-    if (result.rowCount === 0) {
+    const existing = await client.query(
+      `SELECT s.*, COUNT(w.id)::int AS point_count
+       FROM network_switches s
+       LEFT JOIN wall_points w ON w.switch_id = s.id
+       WHERE s.id = $1
+       GROUP BY s.id`,
+      [req.params.id]
+    );
+    const target = existing.rows[0];
+    if (!target) {
       return res.status(404).json({ error: 'ה-switch לא נמצא' });
     }
+
+    await withTransaction(async (db) => {
+      // Wall points go with the switch (ON DELETE CASCADE); the entry notes how many.
+      await db.query('DELETE FROM network_switches WHERE id = $1', [target.id]);
+      await recordHistory(db, {
+        entityType: 'switch',
+        action: 'delete',
+        building: target.building,
+        switchId: target.id,
+        switchName: target.name,
+        changes: [
+          ...diffFields(SWITCH_FIELDS, target, null),
+          { field: 'point_count', label: 'נקודות שנמחקו', old: String(target.point_count), new: null },
+        ],
+        changedBy: changedBy(req),
+      });
+    });
 
     res.json({ message: 'ה-switch נמחק' });
   } catch (err) {
@@ -216,10 +280,22 @@ const POINT_SELECT = `
   LEFT JOIN forms f ON f.id = w.equipment_id
   LEFT JOIN office_accessories a ON a.id = w.accessory_id`;
 
-const selectPoint = async (pointId) => {
-  const result = await client.query(`${POINT_SELECT} WHERE w.id = $1`, [pointId]);
-  return result.rows[0];
+const selectPoint = async (db, pointId) => {
+  const result = await db.query(`${POINT_SELECT} WHERE w.id = $1`, [pointId]);
+  return result.rows[0] || null;
 };
+
+const pointHistoryEntry = (req, networkSwitch, action, point, changes) => ({
+  entityType: 'wall_point',
+  action,
+  building: networkSwitch.building,
+  switchId: networkSwitch.id,
+  wallPointId: point.id,
+  switchName: networkSwitch.name,
+  pointLabel: point.point_label,
+  changes,
+  changedBy: changedBy(req),
+});
 
 // The employee must have equipment registered in the same building and office as the point.
 const employeeInOffice = async (building, office, name, email) => {
@@ -342,26 +418,34 @@ router.post('/switches/:id/wall-points', requireAuth, requireAdmin, async (req, 
     const { error, values } = await validateWallPoint(req.body, networkSwitch);
     if (error) return res.status(400).json({ error });
 
-    const result = await client.query(
-      `INSERT INTO wall_points
-        (switch_id, point_label, office, port_number, notes, employee_name, employee_email,
-         equipment_id, accessory_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING id`,
-      [
-        networkSwitch.id,
-        values.pointLabel,
-        values.office,
-        values.portNumber,
-        values.notes,
-        values.employeeName,
-        values.employeeEmail,
-        values.equipmentId,
-        values.accessoryId,
-      ]
-    );
+    const row = await withTransaction(async (db) => {
+      const result = await db.query(
+        `INSERT INTO wall_points
+          (switch_id, point_label, office, port_number, notes, employee_name, employee_email,
+           equipment_id, accessory_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id`,
+        [
+          networkSwitch.id,
+          values.pointLabel,
+          values.office,
+          values.portNumber,
+          values.notes,
+          values.employeeName,
+          values.employeeEmail,
+          values.equipmentId,
+          values.accessoryId,
+        ]
+      );
 
-    const row = await selectPoint(result.rows[0].id);
+      const created = await selectPoint(db, result.rows[0].id);
+      await recordHistory(
+        db,
+        pointHistoryEntry(req, networkSwitch, 'create', created, diffFields(POINT_FIELDS, null, created))
+      );
+      return created;
+    });
+
     res.status(201).json({ message: 'הנקודה נשמרה בהצלחה!', row });
   } catch (err) {
     if (err.code === UNIQUE_VIOLATION) return sendUniqueViolation(res, err);
@@ -405,10 +489,7 @@ router.get('/equipment/:id/wall-points', requireAuth, async (req, res) => {
 
 router.put('/wall-points/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const existing = await client.query('SELECT * FROM wall_points WHERE id = $1', [
-      req.params.id,
-    ]);
-    const point = existing.rows[0];
+    const point = await selectPoint(client, req.params.id);
     if (!point) {
       return res.status(404).json({ error: 'הנקודה לא נמצאה' });
     }
@@ -417,25 +498,33 @@ router.put('/wall-points/:id', requireAuth, requireAdmin, async (req, res) => {
     const { error, values } = await validateWallPoint(req.body, networkSwitch);
     if (error) return res.status(400).json({ error });
 
-    await client.query(
-      `UPDATE wall_points
-       SET point_label = $1, office = $2, port_number = $3, notes = $4,
-           employee_name = $5, employee_email = $6, equipment_id = $7, accessory_id = $8
-       WHERE id = $9`,
-      [
-        values.pointLabel,
-        values.office,
-        values.portNumber,
-        values.notes,
-        values.employeeName,
-        values.employeeEmail,
-        values.equipmentId,
-        values.accessoryId,
-        point.id,
-      ]
-    );
+    const row = await withTransaction(async (db) => {
+      await db.query(
+        `UPDATE wall_points
+         SET point_label = $1, office = $2, port_number = $3, notes = $4,
+             employee_name = $5, employee_email = $6, equipment_id = $7, accessory_id = $8
+         WHERE id = $9`,
+        [
+          values.pointLabel,
+          values.office,
+          values.portNumber,
+          values.notes,
+          values.employeeName,
+          values.employeeEmail,
+          values.equipmentId,
+          values.accessoryId,
+          point.id,
+        ]
+      );
 
-    const row = await selectPoint(point.id);
+      const updated = await selectPoint(db, point.id);
+      const changes = diffFields(POINT_FIELDS, point, updated);
+      if (changes.length > 0) {
+        await recordHistory(db, pointHistoryEntry(req, networkSwitch, 'update', updated, changes));
+      }
+      return updated;
+    });
+
     res.json({ message: 'הנקודה עודכנה בהצלחה!', row });
   } catch (err) {
     if (err.code === UNIQUE_VIOLATION) return sendUniqueViolation(res, err);
@@ -445,13 +534,51 @@ router.put('/wall-points/:id', requireAuth, requireAdmin, async (req, res) => {
 
 router.delete('/wall-points/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const result = await client.query('DELETE FROM wall_points WHERE id = $1', [req.params.id]);
-
-    if (result.rowCount === 0) {
+    const point = await selectPoint(client, req.params.id);
+    if (!point) {
       return res.status(404).json({ error: 'הנקודה לא נמצאה' });
     }
 
+    const networkSwitch = await findSwitch(point.switch_id);
+    await withTransaction(async (db) => {
+      await db.query('DELETE FROM wall_points WHERE id = $1', [point.id]);
+      await recordHistory(
+        db,
+        pointHistoryEntry(req, networkSwitch, 'delete', point, diffFields(POINT_FIELDS, point, null))
+      );
+    });
+
     res.json({ message: 'הנקודה נמחקה' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------- History ----------
+
+// Change history, filtered by building, switch or wall point (at least one is required).
+router.get('/network-history', requireAuth, async (req, res) => {
+  try {
+    const building = trimOrNull(req.query.building);
+    const switchId = trimOrNull(req.query.switchId) ? toPositiveInt(req.query.switchId) : null;
+    const wallPointId = trimOrNull(req.query.wallPointId)
+      ? toPositiveInt(req.query.wallPointId)
+      : null;
+
+    if (!building && !switchId && !wallPointId) {
+      return res.status(400).json({ error: 'נדרש מבנה, switch או נקודה' });
+    }
+
+    const result = await client.query(
+      `SELECT * FROM network_history
+       WHERE ($1::varchar IS NULL OR building = $1)
+         AND ($2::int IS NULL OR switch_id = $2)
+         AND ($3::int IS NULL OR wall_point_id = $3)
+       ORDER BY created_at DESC, id DESC
+       LIMIT 500`,
+      [building, switchId, wallPointId]
+    );
+    res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
