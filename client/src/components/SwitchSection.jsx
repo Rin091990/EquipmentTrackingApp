@@ -14,6 +14,17 @@ const emptySwitchForm = {
 
 const POE_OPTIONS = ['12', '24', '48'];
 
+const toSwitchForm = (item) => ({
+  manufacturer: item.manufacturer || '',
+  name: item.name || '',
+  macAddress: item.mac_address || '',
+  ipAddress: item.ip_address || '',
+  poePorts: item.poe_ports ? String(item.poe_ports) : '',
+  portCount: String(item.port_count),
+});
+
+const sortByName = (rows) => [...rows].sort((a, b) => a.name.localeCompare(b.name, 'he'));
+
 const errorText = (err) => err.response?.data?.error || err.message;
 
 function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, employees }) {
@@ -21,6 +32,7 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
   const [loading, setLoading] = useState(false);
   const [switchForm, setSwitchForm] = useState(emptySwitchForm);
   const [showForm, setShowForm] = useState(false);
+  const [editingSwitchId, setEditingSwitchId] = useState(null);
   const [openSwitchId, setOpenSwitchId] = useState(null);
   const [deleteCandidate, setDeleteCandidate] = useState(null);
 
@@ -59,18 +71,44 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
     setSwitchForm((current) => ({ ...current, [name]: value }));
   };
 
-  const handleCreateSwitch = async (e) => {
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingSwitchId(null);
+    setSwitchForm(emptySwitchForm);
+  };
+
+  const openCreateForm = () => {
+    setEditingSwitchId(null);
+    setSwitchForm(emptySwitchForm);
+    setShowForm(true);
+  };
+
+  const startEditSwitch = (item) => {
+    setEditingSwitchId(item.id);
+    setSwitchForm(toSwitchForm(item));
+    setShowForm(true);
+    requestAnimationFrame(() => document.getElementById('switch-manufacturer')?.focus());
+  };
+
+  const handleSubmitSwitch = async (e) => {
     e.preventDefault();
 
     try {
-      const response = await api.post('/switches', { ...switchForm, building });
-      setSwitches((current) =>
-        [...current, response.data.row].sort((a, b) => a.name.localeCompare(b.name, 'he'))
-      );
-      setSwitchForm(emptySwitchForm);
-      setShowForm(false);
-      setOpenSwitchId(response.data.row.id);
-      onNotify('ה-switch נשמר בהצלחה!', 'success');
+      if (editingSwitchId) {
+        const response = await api.put(`/switches/${editingSwitchId}`, switchForm);
+        setSwitches((current) =>
+          sortByName(
+            current.map((item) => (item.id === editingSwitchId ? response.data.row : item))
+          )
+        );
+        onNotify('ה-switch עודכן בהצלחה!', 'success');
+      } else {
+        const response = await api.post('/switches', { ...switchForm, building });
+        setSwitches((current) => sortByName([...current, response.data.row]));
+        setOpenSwitchId(response.data.row.id);
+        onNotify('ה-switch נשמר בהצלחה!', 'success');
+      }
+      closeForm();
     } catch (err) {
       handleRequestError(err, 'שגיאה');
     }
@@ -84,6 +122,7 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
       await api.delete(`/switches/${target.id}`);
       setSwitches((current) => current.filter((item) => item.id !== target.id));
       setOpenSwitchId((current) => (current === target.id ? null : current));
+      if (editingSwitchId === target.id) closeForm();
       onNotify('ה-switch נמחק', 'success');
     } catch (err) {
       handleRequestError(err, 'שגיאה במחיקה');
@@ -116,7 +155,7 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
           <button
             type="button"
             className="btn btn-bulk-action"
-            onClick={() => setShowForm((current) => !current)}
+            onClick={showForm ? closeForm : openCreateForm}
             aria-expanded={showForm}
           >
             {showForm ? 'ביטול' : '+ הוסף switch'}
@@ -124,8 +163,18 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
         )}
       </div>
 
+      {isAdmin && showForm && editingSwitchId && (
+        <p className="switch-form-title">
+          עריכת switch: <strong>{switches.find((item) => item.id === editingSwitchId)?.name}</strong>
+        </p>
+      )}
+
       {isAdmin && showForm && (
-        <form className="switch-form" onSubmit={handleCreateSwitch}>
+        <form
+          className="switch-form"
+          onSubmit={handleSubmitSwitch}
+          aria-label={editingSwitchId ? 'עריכת switch' : 'הוספת switch'}
+        >
           <div className="form-group">
             <label htmlFor="switch-manufacturer">חברה:</label>
             <input
@@ -206,7 +255,7 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
             />
           </div>
           <button type="submit" className="btn btn-primary switch-form-submit">
-            שמור switch
+            {editingSwitchId ? 'שמור שינויים' : 'שמור switch'}
           </button>
         </form>
       )}
@@ -236,7 +285,10 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
                 const isOpen = item.id === openSwitchId;
 
                 return (
-                  <tr key={item.id} className={isOpen ? 'data-row-selected' : undefined}>
+                  <tr
+                    key={item.id}
+                    className={isOpen || item.id === editingSwitchId ? 'data-row-selected' : undefined}
+                  >
                     <td title={item.manufacturer || ''}>{item.manufacturer || '-'}</td>
                     <td title={item.name}>{item.name}</td>
                     <td dir="ltr" className="switch-ip-cell" title={item.mac_address || ''}>
@@ -263,14 +315,24 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
                           {isOpen ? 'סגור' : 'פריטים'}
                         </button>
                         {isAdmin && (
-                          <button
-                            type="button"
-                            className="btn btn-delete switch-delete-button"
-                            onClick={() => setDeleteCandidate(item)}
-                            aria-label={`מחק את ${item.name}`}
-                          >
-                            מחק
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-edit switch-row-button"
+                              onClick={() => startEditSwitch(item)}
+                              aria-label={`ערוך את ${item.name}`}
+                            >
+                              עריכה
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-delete switch-row-button"
+                              onClick={() => setDeleteCandidate(item)}
+                              aria-label={`מחק את ${item.name}`}
+                            >
+                              מחק
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>

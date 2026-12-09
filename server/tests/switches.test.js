@@ -121,6 +121,80 @@ describe('switches', () => {
   });
 });
 
+describe('PUT /api/switches/:id', () => {
+  const validUpdate = {
+    manufacturer: 'Cisco',
+    name: 'Handasa01',
+    macAddress: 'aa-bb-cc-dd-ee-ff',
+    ipAddress: '10.0.0.4',
+    poePorts: '24',
+    portCount: '24',
+  };
+
+  it('rejects viewer role', async () => {
+    const token = await loginAs(app, 'viewer');
+    const res = await request(app)
+      .put('/api/switches/7')
+      .set('Authorization', `Bearer ${token}`)
+      .send(validUpdate);
+
+    expect(res.status).toBe(403);
+  });
+
+  it('validates fields before touching the database', async () => {
+    const token = await loginAs(app, 'admin');
+    const res = await request(app)
+      .put('/api/switches/7')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...validUpdate, manufacturer: '' });
+
+    expect(res.status).toBe(400);
+    expect(__mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for an unknown switch', async () => {
+    const token = await loginAs(app, 'admin');
+    const res = await request(app)
+      .put('/api/switches/99')
+      .set('Authorization', `Bearer ${token}`)
+      .send(validUpdate);
+
+    expect(res.status).toBe(404);
+  });
+
+  it('refuses to shrink below a port that has a wall point', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery.mockResolvedValueOnce({ rows: [{ id: 7, point_count: 4, max_port: 14 }] });
+
+    const res = await request(app)
+      .put('/api/switches/7')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...validUpdate, poePorts: '12', portCount: '12' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('14');
+    expect(__mockQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the switch and keeps the point count', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery
+      .mockResolvedValueOnce({ rows: [{ id: 7, point_count: 4, max_port: 14 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 7, name: 'Handasa01', port_count: 24 }] });
+
+    const res = await request(app)
+      .put('/api/switches/7')
+      .set('Authorization', `Bearer ${token}`)
+      .send(validUpdate);
+
+    expect(res.status).toBe(200);
+    expect(res.body.row.point_count).toBe(4);
+    expect(__mockQuery.mock.calls[1][1]).toEqual([
+      'Cisco', 'Handasa01', 'AA:BB:CC:DD:EE:FF', '10.0.0.4', 24, 24, 7,
+    ]);
+  });
+});
+
 describe('wall points', () => {
   it('rejects a port outside the switch range', async () => {
     const token = await loginAs(app, 'admin');

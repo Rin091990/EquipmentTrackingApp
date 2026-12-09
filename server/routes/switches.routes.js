@@ -49,35 +49,57 @@ router.get('/switches', requireAuth, async (req, res) => {
   }
 });
 
+// Shared validation for creating and editing a switch.
+const validateSwitch = (body) => {
+  const manufacturer = trimOrNull(body.manufacturer);
+  const name = trimOrNull(body.name);
+  const portCount = toPositiveInt(body.portCount);
+  const rawMac = trimOrNull(body.macAddress);
+  const macAddress = rawMac ? normalizeMac(rawMac) : null;
+  const hasPoe = Boolean(trimOrNull(body.poePorts));
+  const poePorts = hasPoe ? toPositiveInt(body.poePorts) : null;
+
+  if (!name || !manufacturer) {
+    return { error: 'חסרים חברה או שם switch!' };
+  }
+
+  if (!portCount || portCount > MAX_PORTS) {
+    return { error: `מספר פורטים חייב להיות בין 1 ל-${MAX_PORTS}` };
+  }
+
+  if (rawMac && !macAddress) {
+    return { error: 'כתובת MAC לא תקינה (לדוגמה AA:BB:CC:DD:EE:FF)' };
+  }
+
+  if (hasPoe && !POE_OPTIONS.includes(poePorts)) {
+    return { error: 'POE חייב להיות 12, 24 או 48' };
+  }
+
+  if (poePorts && poePorts > portCount) {
+    return { error: 'מספר פורטי POE לא יכול לעלות על מספר הפורטים' };
+  }
+
+  return {
+    values: {
+      manufacturer,
+      name,
+      macAddress,
+      ipAddress: trimOrNull(body.ipAddress),
+      poePorts,
+      portCount,
+    },
+  };
+};
+
 router.post('/switches', requireAuth, requireAdmin, async (req, res) => {
   try {
     const building = trimOrNull(req.body.building);
-    const manufacturer = trimOrNull(req.body.manufacturer);
-    const name = trimOrNull(req.body.name);
-    const portCount = toPositiveInt(req.body.portCount);
-    const rawMac = trimOrNull(req.body.macAddress);
-    const macAddress = rawMac ? normalizeMac(rawMac) : null;
-    const poePorts = trimOrNull(req.body.poePorts) ? toPositiveInt(req.body.poePorts) : null;
-
-    if (!building || !name || !manufacturer) {
-      return res.status(400).json({ error: 'חסרים חברה, שם switch או מבנה!' });
+    if (!building) {
+      return res.status(400).json({ error: 'חסר מבנה!' });
     }
 
-    if (!portCount || portCount > MAX_PORTS) {
-      return res.status(400).json({ error: `מספר פורטים חייב להיות בין 1 ל-${MAX_PORTS}` });
-    }
-
-    if (rawMac && !macAddress) {
-      return res.status(400).json({ error: 'כתובת MAC לא תקינה (לדוגמה AA:BB:CC:DD:EE:FF)' });
-    }
-
-    if (trimOrNull(req.body.poePorts) && !POE_OPTIONS.includes(poePorts)) {
-      return res.status(400).json({ error: 'POE חייב להיות 12, 24 או 48' });
-    }
-
-    if (poePorts && poePorts > portCount) {
-      return res.status(400).json({ error: 'מספר פורטי POE לא יכול לעלות על מספר הפורטים' });
-    }
+    const { error, values } = validateSwitch(req.body);
+    if (error) return res.status(400).json({ error });
 
     const result = await client.query(
       `INSERT INTO network_switches
@@ -86,16 +108,66 @@ router.post('/switches', requireAuth, requireAdmin, async (req, res) => {
        RETURNING *, 0 AS point_count`,
       [
         building,
-        manufacturer,
-        name,
-        macAddress,
-        trimOrNull(req.body.ipAddress),
-        poePorts,
-        portCount,
+        values.manufacturer,
+        values.name,
+        values.macAddress,
+        values.ipAddress,
+        values.poePorts,
+        values.portCount,
       ]
     );
 
     res.status(201).json({ message: 'ה-switch נשמר בהצלחה!', row: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/switches/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { error, values } = validateSwitch(req.body);
+    if (error) return res.status(400).json({ error });
+
+    const usage = await client.query(
+      `SELECT s.id, COUNT(w.id)::int AS point_count, COALESCE(MAX(w.port_number), 0) AS max_port
+       FROM network_switches s
+       LEFT JOIN wall_points w ON w.switch_id = s.id
+       WHERE s.id = $1
+       GROUP BY s.id`,
+      [req.params.id]
+    );
+    const current = usage.rows[0];
+    if (!current) {
+      return res.status(404).json({ error: 'ה-switch לא נמצא' });
+    }
+
+    if (values.portCount < current.max_port) {
+      return res.status(400).json({
+        error: `פורט ${current.max_port} משויך לנקודה, אי אפשר להקטין את מספר הפורטים מתחת ל-${current.max_port}`,
+      });
+    }
+
+    const result = await client.query(
+      `UPDATE network_switches
+       SET manufacturer = $1, name = $2, mac_address = $3, ip_address = $4,
+           poe_ports = $5, port_count = $6
+       WHERE id = $7
+       RETURNING *`,
+      [
+        values.manufacturer,
+        values.name,
+        values.macAddress,
+        values.ipAddress,
+        values.poePorts,
+        values.portCount,
+        current.id,
+      ]
+    );
+
+    res.json({
+      message: 'ה-switch עודכן בהצלחה!',
+      row: { ...result.rows[0], point_count: current.point_count },
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
