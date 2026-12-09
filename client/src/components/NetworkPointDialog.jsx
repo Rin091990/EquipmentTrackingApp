@@ -25,19 +25,15 @@ function NetworkPointDialog({ point, onClose }) {
   const pointDetails = [
     ['נקודה בקיר', point.point_label],
     ['משרד', point.office],
-    ['עובד', point.employee_name],
-    ['דוא"ל', point.employee_email],
     ['הערות', point.notes],
   ];
 
   const switchDetails = [
     ['פורט', point.port_number],
     ['שם Switch', point.switch_name],
-    ['חברה', point.switch_manufacturer],
     ['כתובת IP', point.switch_ip, 'ltr'],
     ['כתובת MAC', point.switch_mac, 'ltr'],
     ['POE', point.switch_poe_ports ? `${point.switch_poe_ports} פורטים` : null],
-    ['מספר פורטים', point.switch_port_count],
     ['מיקום', point.switch_location],
   ];
 
