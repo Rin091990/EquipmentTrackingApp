@@ -107,6 +107,7 @@ const recordHistory = (db, entry) =>
 
 module.exports = {
   withTransaction,
+  pointDeviceLabel,
   diffFields,
   recordHistory,
   SWITCH_FIELDS,
