@@ -199,6 +199,28 @@ const findSwitch = async (switchId) => {
   return result.rows[0] || null;
 };
 
+// A wall point with its linked device. When the point is linked to an equipment record,
+// the employee always comes from that record so it stays in sync with equipment edits.
+const POINT_SELECT = `
+  SELECT w.id, w.switch_id, w.point_label, w.office, w.port_number, w.notes, w.created_at,
+         w.equipment_id, w.accessory_id,
+         CASE WHEN f.id IS NOT NULL THEN NULLIF(TRIM(f.name), '') ELSE w.employee_name END
+           AS employee_name,
+         CASE WHEN f.id IS NOT NULL THEN NULLIF(TRIM(f.email), '') ELSE w.employee_email END
+           AS employee_email,
+         f.category AS equipment_category, f.manufacturer AS equipment_manufacturer,
+         f.model AS equipment_model,
+         a.type AS accessory_type, a.manufacturer AS accessory_manufacturer,
+         a.model AS accessory_model, a.size AS accessory_size
+  FROM wall_points w
+  LEFT JOIN forms f ON f.id = w.equipment_id
+  LEFT JOIN office_accessories a ON a.id = w.accessory_id`;
+
+const selectPoint = async (pointId) => {
+  const result = await client.query(`${POINT_SELECT} WHERE w.id = $1`, [pointId]);
+  return result.rows[0];
+};
+
 // The employee must have equipment registered in the same building and office as the point.
 const employeeInOffice = async (building, office, name, email) => {
   const result = await client.query(
@@ -213,12 +235,33 @@ const employeeInOffice = async (building, office, name, email) => {
   return result.rows.length > 0;
 };
 
+const findEquipmentInOffice = async (id, building, office) => {
+  const result = await client.query(
+    `SELECT id, NULLIF(TRIM(name), '') AS name, NULLIF(TRIM(email), '') AS email
+     FROM forms
+     WHERE id = $1 AND TRIM(building) = $2 AND TRIM(office) = $3`,
+    [id, building, office]
+  );
+  return result.rows[0] || null;
+};
+
+const accessoryInOffice = async (id, building, office) => {
+  const result = await client.query(
+    `SELECT 1 FROM office_accessories
+     WHERE id = $1 AND TRIM(building) = $2 AND TRIM(office) = $3`,
+    [id, building, office]
+  );
+  return result.rows.length > 0;
+};
+
 const validateWallPoint = async (body, networkSwitch) => {
   const pointLabel = trimOrNull(body.pointLabel);
   const portNumber = toPositiveInt(body.portNumber);
   const office = trimOrNull(body.office);
-  const employeeName = trimOrNull(body.employeeName);
-  const employeeEmail = employeeName ? trimOrNull(body.employeeEmail) : null;
+  const equipmentId = trimOrNull(body.equipmentId) ? toPositiveInt(body.equipmentId) : null;
+  const accessoryId = trimOrNull(body.accessoryId) ? toPositiveInt(body.accessoryId) : null;
+  let employeeName = trimOrNull(body.employeeName);
+  let employeeEmail = employeeName ? trimOrNull(body.employeeEmail) : null;
 
   if (!pointLabel) return { error: 'חסר מספר נקודה בקיר!' };
 
@@ -226,15 +269,36 @@ const validateWallPoint = async (body, networkSwitch) => {
     return { error: `מספר פורט חייב להיות בין 1 ל-${networkSwitch.port_count}` };
   }
 
-  if (employeeName && !office) {
-    return { error: 'כדי לשייך עובד צריך להזין משרד' };
+  if (
+    (trimOrNull(body.equipmentId) && !equipmentId) ||
+    (trimOrNull(body.accessoryId) && !accessoryId)
+  ) {
+    return { error: 'מזהה ציוד לא תקין' };
   }
 
-  if (
+  if (equipmentId && accessoryId) {
+    return { error: 'אפשר לקשר לנקודה פריט ציוד אחד בלבד' };
+  }
+
+  if ((equipmentId || accessoryId || employeeName) && !office) {
+    return { error: 'כדי לקשר ציוד או עובד צריך להזין משרד' };
+  }
+
+  if (equipmentId) {
+    const equipment = await findEquipmentInOffice(equipmentId, networkSwitch.building, office);
+    if (!equipment) return { error: `פריט הציוד לא רשום במשרד ${office}` };
+    // The equipment's owner is the employee on this point.
+    employeeName = equipment.name;
+    employeeEmail = equipment.name ? equipment.email : null;
+  } else if (
     employeeName &&
     !(await employeeInOffice(networkSwitch.building, office, employeeName, employeeEmail))
   ) {
     return { error: `העובד ${employeeName} לא רשום במשרד ${office}` };
+  }
+
+  if (accessoryId && !(await accessoryInOffice(accessoryId, networkSwitch.building, office))) {
+    return { error: `הציוד הנלווה לא רשום במשרד ${office}` };
   }
 
   return {
@@ -245,14 +309,21 @@ const validateWallPoint = async (body, networkSwitch) => {
       notes: trimOrNull(body.notes),
       employeeName,
       employeeEmail,
+      equipmentId,
+      accessoryId,
     },
   };
+};
+
+const sendUniqueViolation = (res, err) => {
+  if (err.constraint === 'wall_points_switch_port_unique') return sendPortTaken(res);
+  return res.status(409).json({ error: 'פריט הציוד הזה כבר מקושר לנקודה אחרת' });
 };
 
 router.get('/switches/:id/wall-points', requireAuth, async (req, res) => {
   try {
     const result = await client.query(
-      'SELECT * FROM wall_points WHERE switch_id = $1 ORDER BY port_number',
+      `${POINT_SELECT} WHERE w.switch_id = $1 ORDER BY w.port_number`,
       [req.params.id]
     );
     res.json(result.rows);
@@ -273,9 +344,10 @@ router.post('/switches/:id/wall-points', requireAuth, requireAdmin, async (req, 
 
     const result = await client.query(
       `INSERT INTO wall_points
-        (switch_id, point_label, office, port_number, notes, employee_name, employee_email)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING *`,
+        (switch_id, point_label, office, port_number, notes, employee_name, employee_email,
+         equipment_id, accessory_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id`,
       [
         networkSwitch.id,
         values.pointLabel,
@@ -284,36 +356,45 @@ router.post('/switches/:id/wall-points', requireAuth, requireAdmin, async (req, 
         values.notes,
         values.employeeName,
         values.employeeEmail,
+        values.equipmentId,
+        values.accessoryId,
       ]
     );
 
-    res.status(201).json({ message: 'הנקודה נשמרה בהצלחה!', row: result.rows[0] });
+    const row = await selectPoint(result.rows[0].id);
+    res.status(201).json({ message: 'הנקודה נשמרה בהצלחה!', row });
   } catch (err) {
-    if (err.code === UNIQUE_VIOLATION) return sendPortTaken(res);
+    if (err.code === UNIQUE_VIOLATION) return sendUniqueViolation(res, err);
     res.status(500).json({ error: err.message });
   }
 });
 
-// Wall points linked to the employee of an equipment record, in the record's building and office.
+// Wall points for an equipment record: points linked directly to it, plus (as a fallback)
+// unlinked points of the same employee in the record's building and office.
 router.get('/equipment/:id/wall-points', requireAuth, async (req, res) => {
   try {
     const result = await client.query(
       `SELECT w.id, w.point_label, w.port_number, w.office, w.notes,
-              w.employee_name, w.employee_email,
+              COALESCE(w.equipment_id = f.id, false) AS direct,
               s.id AS switch_id, s.name AS switch_name, s.ip_address AS switch_ip,
               s.manufacturer AS switch_manufacturer, s.mac_address AS switch_mac,
               s.poe_ports AS switch_poe_ports, s.port_count AS switch_port_count,
               s.location AS switch_location
        FROM forms f
        JOIN wall_points w
-         ON w.employee_name = TRIM(f.name)
-        AND COALESCE(w.employee_email, '') = COALESCE(TRIM(f.email), '')
-        AND w.office = TRIM(f.office)
+         ON w.equipment_id = f.id
+         OR (
+           w.equipment_id IS NULL
+           AND w.accessory_id IS NULL
+           AND w.employee_name = TRIM(f.name)
+           AND COALESCE(w.employee_email, '') = COALESCE(TRIM(f.email), '')
+           AND w.office = TRIM(f.office)
+         )
        JOIN network_switches s
          ON s.id = w.switch_id
-        AND s.building = TRIM(f.building)
+        AND (w.equipment_id = f.id OR s.building = TRIM(f.building))
        WHERE f.id = $1
-       ORDER BY s.name, w.port_number`,
+       ORDER BY direct DESC, s.name, w.port_number`,
       [req.params.id]
     );
     res.json(result.rows);
@@ -336,12 +417,11 @@ router.put('/wall-points/:id', requireAuth, requireAdmin, async (req, res) => {
     const { error, values } = await validateWallPoint(req.body, networkSwitch);
     if (error) return res.status(400).json({ error });
 
-    const result = await client.query(
+    await client.query(
       `UPDATE wall_points
        SET point_label = $1, office = $2, port_number = $3, notes = $4,
-           employee_name = $5, employee_email = $6
-       WHERE id = $7
-       RETURNING *`,
+           employee_name = $5, employee_email = $6, equipment_id = $7, accessory_id = $8
+       WHERE id = $9`,
       [
         values.pointLabel,
         values.office,
@@ -349,13 +429,16 @@ router.put('/wall-points/:id', requireAuth, requireAdmin, async (req, res) => {
         values.notes,
         values.employeeName,
         values.employeeEmail,
+        values.equipmentId,
+        values.accessoryId,
         point.id,
       ]
     );
 
-    res.json({ message: 'הנקודה עודכנה בהצלחה!', row: result.rows[0] });
+    const row = await selectPoint(point.id);
+    res.json({ message: 'הנקודה עודכנה בהצלחה!', row });
   } catch (err) {
-    if (err.code === UNIQUE_VIOLATION) return sendPortTaken(res);
+    if (err.code === UNIQUE_VIOLATION) return sendUniqueViolation(res, err);
     res.status(500).json({ error: err.message });
   }
 });

@@ -29,7 +29,15 @@ const sortByName = (rows) => [...rows].sort((a, b) => a.name.localeCompare(b.nam
 
 const errorText = (err) => err.response?.data?.error || err.message;
 
-function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, employees }) {
+function SwitchSection({
+  api,
+  building,
+  isAdmin,
+  onNotify,
+  onUnauthorized,
+  employees,
+  devices,
+}) {
   const [switches, setSwitches] = useState([]);
   const [loading, setLoading] = useState(false);
   const [switchForm, setSwitchForm] = useState(emptySwitchForm);
@@ -368,6 +376,7 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, emplo
           onNotify={onNotify}
           onPointCountChange={handlePointCountChange}
           employees={employees}
+          devices={devices}
         />
       )}
     </section>

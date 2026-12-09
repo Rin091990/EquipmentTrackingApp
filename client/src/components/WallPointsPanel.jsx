@@ -1,32 +1,92 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import StatusMessage from './StatusMessage';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
+import {
+  accessoryDeviceKey,
+  employeeKey,
+  equipmentDeviceKey,
+  parseDeviceKey,
+  pointDeviceLabel,
+} from '../networkDevices';
 
 const emptyPointForm = {
   pointLabel: '',
   office: '',
   portNumber: '',
   notes: '',
+  deviceKey: '',
   employeeKey: '',
 };
 
-export const employeeKey = (name, email) => JSON.stringify([name || '', email || '']);
+const pointDeviceKey = (point) => {
+  if (point.equipment_id) return equipmentDeviceKey(point.equipment_id);
+  if (point.accessory_id) return accessoryDeviceKey(point.accessory_id);
+  return '';
+};
 
 const toForm = (point) => ({
   pointLabel: point.point_label || '',
   office: point.office || '',
   portNumber: String(point.port_number),
   notes: point.notes || '',
+  deviceKey: pointDeviceKey(point),
   employeeKey: point.employee_name ? employeeKey(point.employee_name, point.employee_email) : '',
 });
 
-const toPayload = ({ employeeKey: key, ...form }) => {
+const toPayload = ({ employeeKey: key, deviceKey, ...form }) => {
   const [employeeName, employeeEmail] = key ? JSON.parse(key) : ['', ''];
-  return { ...form, employeeName, employeeEmail };
+  return { ...form, employeeName, employeeEmail, ...parseDeviceKey(deviceKey) };
 };
 
+// Devices (equipment and accessories) registered in the point's office. Devices already on
+// another point of this switch are shown but disabled.
+function DeviceSelect({ id, value, onChange, devices, office, devicePoints, currentPointId, label }) {
+  const officeText = String(office || '').trim();
+  const officeDevices = officeText ? devices.filter((device) => device.office === officeText) : [];
+  const isMissing = value && !officeDevices.some((device) => device.key === value);
+
+  let placeholder = 'ללא ציוד';
+  if (!officeText) placeholder = 'הזן משרד קודם';
+  else if (officeDevices.length === 0) placeholder = `אין ציוד במשרד ${officeText}`;
+
+  const renderOption = (device) => {
+    const takenBy = devicePoints.get(device.key);
+    const takenByOther = takenBy && takenBy.id !== currentPointId;
+    const owner = device.ownerName ? ` · ${device.ownerName}` : '';
+
+    return (
+      <option key={device.key} value={device.key} disabled={takenByOther}>
+        {device.label}
+        {owner}
+        {takenByOther ? ` (מקושר ל-${takenBy.point_label})` : ''}
+      </option>
+    );
+  };
+
+  const equipment = officeDevices.filter((device) => device.kind === 'equipment');
+  const accessories = officeDevices.filter((device) => device.kind === 'accessory');
+
+  return (
+    <select
+      id={id}
+      name="deviceKey"
+      value={value}
+      onChange={onChange}
+      aria-label={label}
+      disabled={!officeText && !value}
+    >
+      <option value="">{placeholder}</option>
+      {isMissing && <option value={value}>ציוד מקושר (לא במשרד הזה)</option>}
+      {equipment.length > 0 && <optgroup label="ציוד עובדים">{equipment.map(renderOption)}</optgroup>}
+      {accessories.length > 0 && (
+        <optgroup label="ציוד נלווה">{accessories.map(renderOption)}</optgroup>
+      )}
+    </select>
+  );
+}
+
 // Only employees whose equipment is registered in the point's office can be linked.
-function EmployeeSelect({ id, value, onChange, employees, office, label }) {
+function EmployeeSelect({ id, value, onChange, employees, office, label, lockedReason }) {
   const officeText = String(office || '').trim();
   const officeEmployees = officeText ? employees.filter((emp) => emp.office === officeText) : [];
   // Keep a previously linked employee visible even if they are no longer in this office.
@@ -43,10 +103,16 @@ function EmployeeSelect({ id, value, onChange, employees, office, label }) {
       value={value}
       onChange={onChange}
       aria-label={label}
-      disabled={!officeText && !value}
+      disabled={Boolean(lockedReason) || (!officeText && !value)}
+      title={lockedReason || undefined}
     >
-      <option value="">{placeholder}</option>
-      {isMissing && <option value={value}>{JSON.parse(value)[0]} (לא במשרד הזה)</option>}
+      <option value="">{lockedReason ? 'ללא עובד' : placeholder}</option>
+      {isMissing && (
+        <option value={value}>
+          {JSON.parse(value)[0]}
+          {lockedReason ? '' : ' (לא במשרד הזה)'}
+        </option>
+      )}
       {officeEmployees.map((emp) => (
         <option key={emp.key} value={emp.key}>
           {emp.name}
@@ -85,6 +151,7 @@ function WallPointsPanel({
   onNotify,
   onPointCountChange,
   employees = [],
+  devices = [],
 }) {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -136,15 +203,37 @@ function WallPointsPanel({
     [networkSwitch.port_count]
   );
 
-  // Changing the office drops a linked employee who does not sit in the new office.
+  const devicePoints = useMemo(
+    () => new Map(points.map((point) => [pointDeviceKey(point), point]).filter(([key]) => key)),
+    [points]
+  );
+
+  const findDevice = (key) => devices.find((device) => device.key === key);
+
+  // Equipment (computer / phone) belongs to an employee, so the employee follows it.
+  const equipmentLockReason = (form) =>
+    findDevice(form.deviceKey)?.kind === 'equipment' ? 'העובד נקבע לפי הציוד שנבחר' : '';
+
   const applyFieldChange = (current, name, value) => {
     const next = { ...current, [name]: value };
-    if (name === 'office' && current.employeeKey) {
-      const stillInOffice = employees.some(
-        (emp) => emp.key === current.employeeKey && emp.office === value.trim()
+
+    if (name === 'office') {
+      // Changing the office drops a device or employee that is not in the new office.
+      const office = value.trim();
+      if (current.deviceKey && findDevice(current.deviceKey)?.office !== office) {
+        next.deviceKey = '';
+      }
+      const employeeStillInOffice = employees.some(
+        (emp) => emp.key === current.employeeKey && emp.office === office
       );
-      if (!stillInOffice) next.employeeKey = '';
+      if (current.employeeKey && !employeeStillInOffice) next.employeeKey = '';
     }
+
+    if (name === 'deviceKey') {
+      const device = findDevice(value);
+      if (device?.kind === 'equipment') next.employeeKey = device.ownerKey;
+    }
+
     return next;
   };
 
@@ -331,16 +420,6 @@ function WallPointsPanel({
             />
           </div>
           <div className="form-group">
-            <label htmlFor="new-point-employee">עובד:</label>
-            <EmployeeSelect
-              id="new-point-employee"
-              value={newPoint.employeeKey}
-              onChange={handleNewPointChange}
-              employees={employees}
-              office={newPoint.office}
-            />
-          </div>
-          <div className="form-group">
             <label htmlFor="new-point-port">פורט ב-switch:</label>
             <PortSelect
               id="new-point-port"
@@ -349,6 +428,29 @@ function WallPointsPanel({
               portCount={networkSwitch.port_count}
               usedPorts={usedPorts}
               currentPointId={null}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="new-point-device">ציוד:</label>
+            <DeviceSelect
+              id="new-point-device"
+              value={newPoint.deviceKey}
+              onChange={handleNewPointChange}
+              devices={devices}
+              office={newPoint.office}
+              devicePoints={devicePoints}
+              currentPointId={null}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="new-point-employee">עובד:</label>
+            <EmployeeSelect
+              id="new-point-employee"
+              value={newPoint.employeeKey}
+              onChange={handleNewPointChange}
+              employees={employees}
+              office={newPoint.office}
+              lockedReason={equipmentLockReason(newPoint)}
             />
           </div>
           <div className="form-group">
@@ -404,6 +506,7 @@ function WallPointsPanel({
                 <th scope="col">פורט ב-switch</th>
                 <th scope="col">נקודה בקיר</th>
                 <th scope="col">משרד</th>
+                <th scope="col">ציוד</th>
                 <th scope="col">עובד</th>
                 <th scope="col">הערות</th>
                 {isAdmin && (
@@ -450,12 +553,24 @@ function WallPointsPanel({
                         />
                       </td>
                       <td>
+                        <DeviceSelect
+                          value={editForm.deviceKey}
+                          onChange={handleEditChange}
+                          devices={devices}
+                          office={editForm.office}
+                          devicePoints={devicePoints}
+                          currentPointId={point.id}
+                          label="ציוד"
+                        />
+                      </td>
+                      <td>
                         <EmployeeSelect
                           value={editForm.employeeKey}
                           onChange={handleEditChange}
                           employees={employees}
                           office={editForm.office}
                           label="עובד"
+                          lockedReason={equipmentLockReason(editForm)}
                         />
                       </td>
                       <td>
@@ -492,6 +607,7 @@ function WallPointsPanel({
                     </td>
                     <td title={point.point_label}>{point.point_label}</td>
                     <td>{point.office || '-'}</td>
+                    <td title={pointDeviceLabel(point)}>{pointDeviceLabel(point) || '-'}</td>
                     <td title={point.employee_email || ''}>{point.employee_name || '-'}</td>
                     <td title={point.notes || ''}>{point.notes || '-'}</td>
                     {isAdmin && (

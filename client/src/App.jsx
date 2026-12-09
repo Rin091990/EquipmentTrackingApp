@@ -9,7 +9,7 @@ import BuildingDetailsPage from './components/BuildingDetailsPage';
 import OfficeDetailsPage from './components/OfficeDetailsPage';
 import ItemHistoryPage from './components/ItemHistoryPage';
 import EquipmentWorkspacePage from './components/EquipmentWorkspacePage';
-import { employeeKey } from './components/WallPointsPanel';
+import { buildBuildingDevices, employeeKey } from './networkDevices';
 
 function getSavedAuth() {
   try {
@@ -144,6 +144,11 @@ function App() {
     return [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'he'));
   }, [data, selectedBuilding]);
 
+  const selectedBuildingDevices = useMemo(
+    () => buildBuildingDevices(data, officeAccessories, selectedBuilding),
+    [data, officeAccessories, selectedBuilding]
+  );
+
   const selectedOfficeRows = useMemo(() => {
     if (!selectedOffice) return [];
 
@@ -271,7 +276,7 @@ function App() {
         selectedSection === 'itemHistory')
     ) {
       fetchData();
-      if (selectedSection === 'officeDetails') {
+      if (selectedSection === 'officeDetails' || selectedSection === 'buildingDetails') {
         fetchOfficeAccessories();
       }
     }
@@ -646,6 +651,7 @@ function App() {
         api={api}
         onNotify={showNotification}
         buildingEmployees={selectedBuildingEmployees}
+        buildingDevices={selectedBuildingDevices}
       />
     );
   }

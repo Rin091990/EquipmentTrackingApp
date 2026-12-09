@@ -1291,7 +1291,7 @@ table tbody tr:hover {
 }
 
 .wall-point-form {
-  grid-template-columns: repeat(5, minmax(110px, 1fr)) auto;
+  grid-template-columns: repeat(4, minmax(130px, 1fr));
   padding: 14px;
   border: 1px dashed var(--brand-cyan);
   border-radius: 8px;
