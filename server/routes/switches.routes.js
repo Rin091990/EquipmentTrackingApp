@@ -8,6 +8,7 @@ const {
   SWITCH_FIELDS,
   POINT_FIELDS,
 } = require('../networkHistory');
+const { buildNetworkWorkbook } = require('../networkExport');
 
 const router = express.Router();
 
@@ -549,6 +550,64 @@ router.delete('/wall-points/:id', requireAuth, requireAdmin, async (req, res) =>
     });
 
     res.json({ message: 'הנקודה נמחקה' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------- Excel export ----------
+
+// Network map of a building (summary + one sheet per switch), or of a single switch.
+router.get('/network-export', requireAuth, async (req, res) => {
+  try {
+    const building = trimOrNull(req.query.building);
+    const hasSwitchFilter = Boolean(trimOrNull(req.query.switchId));
+    const switchId = hasSwitchFilter ? toPositiveInt(req.query.switchId) : null;
+
+    if (!building) {
+      return res.status(400).json({ error: 'נדרש מבנה לייצוא' });
+    }
+    if (hasSwitchFilter && !switchId) {
+      return res.status(400).json({ error: 'מזהה switch לא תקין' });
+    }
+
+    const switchesResult = await client.query(
+      `SELECT * FROM network_switches
+       WHERE building = $1 AND ($2::int IS NULL OR id = $2)
+       ORDER BY name`,
+      [building, switchId]
+    );
+    const switches = switchesResult.rows;
+
+    if (switches.length === 0) {
+      return res
+        .status(404)
+        .json({ error: switchId ? 'ה-switch לא נמצא במבנה' : 'אין switches במבנה לייצוא' });
+    }
+
+    const pointsResult = await client.query(
+      `${POINT_SELECT} WHERE w.switch_id = ANY($1::int[]) ORDER BY w.switch_id, w.port_number`,
+      [switches.map((networkSwitch) => networkSwitch.id)]
+    );
+
+    const buffer = buildNetworkWorkbook({
+      switches,
+      points: pointsResult.rows,
+      withSummary: !switchId,
+      exportedAt: new Date().toLocaleDateString('he-IL'),
+    });
+
+    const baseName = switchId ? switches[0].name : building;
+    const fileName = `network-${baseName}-${new Date().toISOString().split('T')[0]}.xlsx`.replace(
+      /[\\/:*?"<>|]/g,
+      '-'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="network.xlsx"; filename*=UTF-8''${encodeURIComponent(fileName)}`
+    );
+    res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(buffer);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

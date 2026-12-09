@@ -855,8 +855,14 @@ textarea:focus-visible,
 .switch-header-actions,
 .wall-points-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.switch-header-actions .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .point-actions-column {

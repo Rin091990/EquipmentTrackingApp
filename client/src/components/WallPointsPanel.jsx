@@ -153,6 +153,7 @@ function WallPointsPanel({
   employees = [],
   devices = [],
   onOpenHistory,
+  onExport,
 }) {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -346,6 +347,13 @@ function WallPointsPanel({
           </p>
         </div>
         <div className="wall-points-header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onExport({ switchId: networkSwitch.id, name: networkSwitch.name })}
+          >
+            ייצוא ל-Excel
+          </button>
           <button
             type="button"
             className="btn btn-secondary"

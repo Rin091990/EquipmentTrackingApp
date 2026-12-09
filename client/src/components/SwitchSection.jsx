@@ -26,6 +26,21 @@ const toSwitchForm = (item) => ({
   location: item.location || '',
 });
 
+const safeFileName = (text) => String(text).replace(/[\\/:*?"<>|]/g, '-');
+
+// Error responses to a blob request arrive as a Blob; read the JSON message out of it.
+const blobErrorText = async (err) => {
+  const data = err.response?.data;
+  if (data instanceof Blob) {
+    try {
+      return JSON.parse(await data.text()).error || err.message;
+    } catch (parseError) {
+      return err.message;
+    }
+  }
+  return errorText(err);
+};
+
 const sortByName = (rows) => [...rows].sort((a, b) => a.name.localeCompare(b.name, 'he'));
 
 const errorText = (err) => err.response?.data?.error || err.message;
@@ -142,6 +157,31 @@ function SwitchSection({
     }
   };
 
+  const exportNetwork = useCallback(
+    async ({ switchId, name }) => {
+      try {
+        const response = await api.get('/network-export', {
+          params: { building, switchId },
+          responseType: 'blob',
+        });
+        const date = new Date().toISOString().split('T')[0];
+        const url = window.URL.createObjectURL(response.data);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = safeFileName(`network-${name}-${date}.xlsx`);
+        link.click();
+        window.URL.revokeObjectURL(url);
+      } catch (err) {
+        if (err.response?.status === 401) {
+          onUnauthorized();
+          return;
+        }
+        onNotify(`שגיאה בייצוא: ${await blobErrorText(err)}`, 'error');
+      }
+    },
+    [api, building, onNotify, onUnauthorized]
+  );
+
   const handlePointCountChange = useCallback((switchId, pointCount) => {
     setSwitches((current) =>
       current.map((item) => (item.id === switchId ? { ...item, point_count: pointCount } : item))
@@ -171,6 +211,15 @@ function SwitchSection({
           Switches במבנה {building} ({switches.length})
         </h2>
         <div className="switch-header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => exportNetwork({ name: building })}
+            disabled={switches.length === 0}
+            title={switches.length === 0 ? 'אין switches לייצוא' : 'כל ה-switches במבנה'}
+          >
+            ייצוא ל-Excel
+          </button>
           <button
             type="button"
             className="btn btn-secondary"
@@ -402,6 +451,7 @@ function SwitchSection({
           employees={employees}
           devices={devices}
           onOpenHistory={setHistoryRequest}
+          onExport={exportNetwork}
         />
       )}
     </section>
