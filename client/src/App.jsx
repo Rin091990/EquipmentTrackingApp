@@ -42,6 +42,8 @@ function App() {
   const [selectedSection, setSelectedSection] = useState('');
   const [selectedBuilding, setSelectedBuilding] = useState('');
   const [selectedOffice, setSelectedOffice] = useState('');
+  // A switch / port to open on the building page (set by the network search).
+  const [networkFocus, setNetworkFocus] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState(emptyEditForm);
   const [selectedActionId, setSelectedActionId] = useState(null);
@@ -561,6 +563,7 @@ function App() {
   };
 
   const closeNotification = () => setNotification(null);
+  const clearNetworkFocus = useCallback(() => setNetworkFocus(null), []);
   const cancelDeleteCandidate = () => setDeleteCandidateId(null);
 
   const detailsPanelProps = {
@@ -619,7 +622,15 @@ function App() {
         buildings={buildings}
         onSelectBuilding={(building) => {
           setBuildingSearchTerm('');
+          setNetworkFocus(null);
           setSelectedBuilding(building);
+          setSelectedSection('buildingDetails');
+        }}
+        api={api}
+        onSelectNetworkResult={(target) => {
+          setBuildingSearchTerm('');
+          setNetworkFocus(target);
+          setSelectedBuilding(target.building);
           setSelectedSection('buildingDetails');
         }}
       />
@@ -652,6 +663,8 @@ function App() {
         onNotify={showNotification}
         buildingEmployees={selectedBuildingEmployees}
         buildingDevices={selectedBuildingDevices}
+        networkFocus={networkFocus}
+        onNetworkFocusHandled={clearNetworkFocus}
       />
     );
   }

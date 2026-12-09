@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import StatusMessage from './StatusMessage';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 import WallPointsPanel from './WallPointsPanel';
@@ -53,6 +53,8 @@ function SwitchSection({
   onUnauthorized,
   employees,
   devices,
+  focus,
+  onFocusHandled,
 }) {
   const [switches, setSwitches] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -62,6 +64,10 @@ function SwitchSection({
   const [openSwitchId, setOpenSwitchId] = useState(null);
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [historyRequest, setHistoryRequest] = useState(null);
+  // Building whose switch list is currently loaded (null while loading).
+  const [loadedBuilding, setLoadedBuilding] = useState(null);
+  const [focusPort, setFocusPort] = useState(null);
+  const scrollToPanelRef = useRef(false);
   const closeHistory = useCallback(() => setHistoryRequest(null), []);
 
   const handleRequestError = useCallback(
@@ -80,8 +86,10 @@ function SwitchSection({
 
     try {
       setLoading(true);
+      setLoadedBuilding(null);
       const response = await api.get('/switches', { params: { building } });
       setSwitches(response.data);
+      setLoadedBuilding(building);
     } catch (err) {
       handleRequestError(err, 'שגיאה בטעינת switches');
     } finally {
@@ -93,6 +101,34 @@ function SwitchSection({
     setOpenSwitchId(null);
     fetchSwitches();
   }, [fetchSwitches]);
+
+  // A search result asked for a switch (and maybe a port): open it once the list is loaded.
+  useEffect(() => {
+    if (!focus || focus.building !== building || loadedBuilding !== building) return;
+
+    onFocusHandled();
+    if (!switches.some((item) => item.id === focus.switchId)) {
+      onNotify('ה-switch לא נמצא, ייתכן שנמחק', 'error');
+      return;
+    }
+    setFocusPort(focus.port ?? null);
+    setOpenSwitchId(focus.switchId);
+    scrollToPanelRef.current = true;
+  }, [focus, building, loadedBuilding, switches, onFocusHandled, onNotify]);
+
+  // Runs after the panel for the focused switch has rendered.
+  useEffect(() => {
+    if (!scrollToPanelRef.current || !openSwitchId) return;
+    scrollToPanelRef.current = false;
+    document
+      .getElementById('wall-points-panel')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [openSwitchId]);
+
+  const toggleSwitch = (switchId) => {
+    setFocusPort(null);
+    setOpenSwitchId((current) => (current === switchId ? null : switchId));
+  };
 
   const handleFormChange = (e) => {
     const { name, value } = e.target;
@@ -402,7 +438,7 @@ function SwitchSection({
                         <button
                           type="button"
                           className="details-row-button"
-                          onClick={() => setOpenSwitchId(isOpen ? null : item.id)}
+                          onClick={() => toggleSwitch(item.id)}
                           aria-expanded={isOpen}
                           aria-controls="wall-points-panel"
                         >
@@ -452,6 +488,7 @@ function SwitchSection({
           devices={devices}
           onOpenHistory={setHistoryRequest}
           onExport={exportNetwork}
+          initialPortFilter={focusPort}
         />
       )}
     </section>

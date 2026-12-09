@@ -643,4 +643,75 @@ router.get('/network-history', requireAuth, async (req, res) => {
   }
 });
 
+// ---------- Search ----------
+
+const SEARCH_MIN_LENGTH = 2;
+const SEARCH_MAX_LENGTH = 100;
+const SEARCH_LIMIT = 25;
+const MAC_MIN_DIGITS = 4;
+
+// ILIKE pattern for "contains", with the user's % _ \ taken literally.
+const containsPattern = (text) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+
+// A MAC typed in any notation (aa-bb, aabb.cc, AA:BB) matches the stored AA:BB:.. form
+// by comparing hex digits only. Returns null when the query is not MAC-like.
+const macDigitsPattern = (text) => {
+  if (!/^[0-9a-f:.\-\s]+$/i.test(text)) return null;
+  const hex = text.replace(/[^0-9a-f]/gi, '');
+  return hex.length >= MAC_MIN_DIGITS ? `%${hex}%` : null;
+};
+
+// Searches switches (name, IP, MAC, company, location) and wall points (label, office,
+// employee, device, notes) across all buildings.
+router.get('/network-search', requireAuth, async (req, res) => {
+  const query = String(req.query.q ?? '').trim();
+
+  if (query.length < SEARCH_MIN_LENGTH) {
+    return res.status(400).json({ error: `יש להקליד לפחות ${SEARCH_MIN_LENGTH} תווים` });
+  }
+  if (query.length > SEARCH_MAX_LENGTH) {
+    return res.status(400).json({ error: 'החיפוש ארוך מדי' });
+  }
+
+  const pattern = containsPattern(query);
+  const macPattern = macDigitsPattern(query);
+
+  try {
+    const switchesResult = await client.query(
+      `SELECT s.id, s.building, s.name, s.manufacturer, s.ip_address, s.mac_address,
+              s.location, s.port_count
+       FROM network_switches s
+       WHERE s.name ILIKE $1 OR s.ip_address ILIKE $1 OR s.manufacturer ILIKE $1
+          OR s.location ILIKE $1 OR s.mac_address ILIKE $1
+          OR ($2::text IS NOT NULL
+              AND regexp_replace(s.mac_address, '[^0-9A-Fa-f]', '', 'g') ILIKE $2)
+       ORDER BY s.building, s.name
+       LIMIT ${SEARCH_LIMIT + 1}`,
+      [pattern, macPattern]
+    );
+
+    const pointsResult = await client.query(
+      `SELECT p.*, s.building, s.name AS switch_name, s.ip_address AS switch_ip
+       FROM (${POINT_SELECT}) p
+       JOIN network_switches s ON s.id = p.switch_id
+       WHERE p.point_label ILIKE $1 OR p.office ILIKE $1 OR p.notes ILIKE $1
+          OR p.employee_name ILIKE $1 OR p.employee_email ILIKE $1
+          OR p.equipment_manufacturer ILIKE $1 OR p.equipment_model ILIKE $1
+          OR p.accessory_manufacturer ILIKE $1 OR p.accessory_model ILIKE $1
+       ORDER BY s.building, s.name, p.port_number
+       LIMIT ${SEARCH_LIMIT + 1}`,
+      [pattern]
+    );
+
+    res.json({
+      switches: switchesResult.rows.slice(0, SEARCH_LIMIT),
+      points: pointsResult.rows.slice(0, SEARCH_LIMIT),
+      truncated:
+        switchesResult.rows.length > SEARCH_LIMIT || pointsResult.rows.length > SEARCH_LIMIT,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

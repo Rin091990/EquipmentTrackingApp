@@ -2,6 +2,7 @@ import GlobalFeedback from './GlobalFeedback';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 import PageHeader from './PageHeader';
 import StatusMessage from './StatusMessage';
+import NetworkSearch from './NetworkSearch';
 
 function BuildingsPage({
   notification,
@@ -14,6 +15,8 @@ function BuildingsPage({
   loading,
   buildings,
   onSelectBuilding,
+  api,
+  onSelectNetworkResult,
 }) {
   return (
     <div className="app-container">
@@ -46,6 +49,8 @@ function BuildingsPage({
           </div>
         )}
       </section>
+
+      <NetworkSearch api={api} onSelect={onSelectNetworkResult} onUnauthorized={onLogout} />
 
       <section className="placeholder-section legacy-placeholder">
         <h2>מבנים</h2>
