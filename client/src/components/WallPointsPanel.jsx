@@ -152,6 +152,7 @@ function WallPointsPanel({
   onPointCountChange,
   employees = [],
   devices = [],
+  onOpenHistory,
 }) {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -344,14 +345,29 @@ function WallPointsPanel({
               .join('')}
           </p>
         </div>
-        <button
-          type="button"
-          className="details-panel-close"
-          onClick={onClose}
-          aria-label="סגור טבלת נקודות"
-        >
-          ×
-        </button>
+        <div className="wall-points-header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() =>
+              onOpenHistory({
+                title: `היסטוריית ${networkSwitch.name}`,
+                scope: 'switch',
+                params: { switchId: networkSwitch.id },
+              })
+            }
+          >
+            היסטוריה
+          </button>
+          <button
+            type="button"
+            className="details-panel-close"
+            onClick={onClose}
+            aria-label="סגור טבלת נקודות"
+          >
+            ×
+          </button>
+        </div>
       </div>
 
       <div className="port-map" role="group" aria-label="מפת פורטים">
@@ -509,11 +525,9 @@ function WallPointsPanel({
                 <th scope="col">ציוד</th>
                 <th scope="col">עובד</th>
                 <th scope="col">הערות</th>
-                {isAdmin && (
-                  <th scope="col" className="actions-column">
-                    פעולות
-                  </th>
-                )}
+                <th scope="col" className="point-actions-column">
+                  פעולות
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -582,7 +596,7 @@ function WallPointsPanel({
                           aria-label="הערות"
                         />
                       </td>
-                      <td className="actions-column">
+                      <td className="point-actions-column">
                         <div className="table-actions">
                           <button
                             type="button"
@@ -610,26 +624,42 @@ function WallPointsPanel({
                     <td title={pointDeviceLabel(point)}>{pointDeviceLabel(point) || '-'}</td>
                     <td title={point.employee_email || ''}>{point.employee_name || '-'}</td>
                     <td title={point.notes || ''}>{point.notes || '-'}</td>
-                    {isAdmin && (
-                      <td className="actions-column">
-                        <div className="table-actions">
-                          <button
-                            type="button"
-                            className="btn btn-edit"
-                            onClick={() => startEdit(point)}
-                          >
-                            עריכה
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-delete"
-                            onClick={() => setDeleteCandidate(point)}
-                          >
-                            מחק
-                          </button>
-                        </div>
-                      </td>
-                    )}
+                    <td className="point-actions-column">
+                      <div className="table-actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-history"
+                          onClick={() =>
+                            onOpenHistory({
+                              title: `היסטוריית נקודה ${point.point_label}`,
+                              scope: 'point',
+                              params: { wallPointId: point.id },
+                            })
+                          }
+                          aria-label={`היסטוריה של נקודה ${point.point_label}`}
+                        >
+                          היסטוריה
+                        </button>
+                        {isAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-edit"
+                              onClick={() => startEdit(point)}
+                            >
+                              עריכה
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-delete"
+                              onClick={() => setDeleteCandidate(point)}
+                            >
+                              מחק
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
