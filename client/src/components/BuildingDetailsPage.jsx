@@ -35,6 +35,8 @@ function BuildingDetailsPage({
   onNotify,
   buildingEmployees,
   buildingDevices,
+  networkFocus,
+  onNetworkFocusHandled,
 }) {
   return (
     <div className="app-container">
@@ -97,6 +99,8 @@ function BuildingDetailsPage({
         onUnauthorized={onLogout}
         employees={buildingEmployees}
         devices={buildingDevices}
+        focus={networkFocus}
+        onFocusHandled={onNetworkFocusHandled}
       />
     </div>
   );

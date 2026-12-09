@@ -154,6 +154,7 @@ function WallPointsPanel({
   devices = [],
   onOpenHistory,
   onExport,
+  initialPortFilter = null,
 }) {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -161,7 +162,7 @@ function WallPointsPanel({
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState(emptyPointForm);
   const [deleteCandidate, setDeleteCandidate] = useState(null);
-  const [portFilter, setPortFilter] = useState(null);
+  const [portFilter, setPortFilter] = useState(initialPortFilter);
   const [showAddForm, setShowAddForm] = useState(false);
   const pointLabelInputRef = useRef(null);
 
