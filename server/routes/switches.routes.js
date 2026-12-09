@@ -9,6 +9,7 @@ const {
   POINT_FIELDS,
 } = require('../networkHistory');
 const { buildNetworkWorkbook } = require('../networkExport');
+const { parseImportFile, planImport } = require('../wallPointsImport');
 
 const router = express.Router();
 
@@ -453,6 +454,189 @@ router.post('/switches/:id/wall-points', requireAuth, requireAdmin, async (req, 
     res.status(500).json({ error: err.message });
   }
 });
+
+// ---------- Excel import ----------
+
+const excelBody = express.raw({
+  type: [
+    'application/octet-stream',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-excel',
+  ],
+  limit: '8mb',
+});
+
+const loadImportContext = async (networkSwitch) => {
+  const [existing, equipment, accessories, linked] = await Promise.all([
+    client.query(`${POINT_SELECT} WHERE w.switch_id = $1 ORDER BY w.port_number`, [
+      networkSwitch.id,
+    ]),
+    client.query(
+      `SELECT id, name, email, office, category, manufacturer, model
+       FROM forms WHERE TRIM(building) = $1`,
+      [networkSwitch.building]
+    ),
+    client.query(
+      `SELECT id, office, type, manufacturer, model, size
+       FROM office_accessories WHERE TRIM(building) = $1`,
+      [networkSwitch.building]
+    ),
+    client.query(
+      `SELECT id, switch_id, point_label, equipment_id, accessory_id
+       FROM wall_points WHERE equipment_id IS NOT NULL OR accessory_id IS NOT NULL`
+    ),
+  ]);
+
+  return {
+    existingPoints: existing.rows,
+    equipment: equipment.rows,
+    accessories: accessories.rows,
+    linkedPoints: linked.rows,
+  };
+};
+
+const toPreviewItem = ({ rowNumber, port, label, action, error, changes }) => ({
+  rowNumber,
+  port,
+  label,
+  action,
+  error: error || null,
+  changes: changes || [],
+});
+
+// Upload an Excel sheet (the switch's export, edited) to add / update its wall points.
+// Without ?apply=true it only returns a preview. With it, every row is applied in one
+// transaction, and only if no row has an error.
+router.post(
+  '/switches/:id/wall-points/import',
+  requireAuth,
+  requireAdmin,
+  excelBody,
+  async (req, res) => {
+    try {
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        return res.status(400).json({ error: 'לא נבחר קובץ Excel' });
+      }
+
+      const networkSwitch = await findSwitch(req.params.id);
+      if (!networkSwitch) {
+        return res.status(404).json({ error: 'ה-switch לא נמצא' });
+      }
+
+      const parsed = parseImportFile(req.body, networkSwitch);
+      if (parsed.error) return res.status(400).json({ error: parsed.error });
+      if (parsed.rows.length === 0) {
+        return res.status(400).json({ error: 'לא נמצאו בקובץ נקודות לייבוא' });
+      }
+
+      const context = await loadImportContext(networkSwitch);
+      const { items, summary } = planImport({
+        rows: parsed.rows,
+        columns: parsed.columns,
+        networkSwitch,
+        ...context,
+      });
+      const preview = {
+        sheetName: parsed.sheetName,
+        summary,
+        rows: items.map(toPreviewItem),
+      };
+
+      if (req.query.apply !== 'true') return res.json(preview);
+
+      if (summary.error > 0) {
+        return res.status(400).json({ ...preview, error: 'יש שורות עם שגיאות. יש לתקן ולנסות שוב' });
+      }
+      if (summary.create + summary.update === 0) {
+        return res.status(400).json({ ...preview, error: 'אין שינויים לשמירה' });
+      }
+
+      const pointsById = new Map(context.existingPoints.map((point) => [point.id, point]));
+      const updates = items.filter((item) => item.action === 'update');
+      const creates = items.filter((item) => item.action === 'create');
+
+      const rows = await withTransaction(async (db) => {
+        // Release devices that move first, so a device can move between points in one import.
+        const releasing = updates.filter((item) => item.deviceChanged).map((item) => item.pointId);
+        if (releasing.length > 0) {
+          await db.query(
+            'UPDATE wall_points SET equipment_id = NULL, accessory_id = NULL WHERE id = ANY($1::int[])',
+            [releasing]
+          );
+        }
+
+        for (const item of updates) {
+          const { values } = item;
+          await db.query(
+            `UPDATE wall_points
+             SET point_label = $1, office = $2, notes = $3, employee_name = $4,
+                 employee_email = $5, equipment_id = $6, accessory_id = $7
+             WHERE id = $8`,
+            [
+              values.pointLabel,
+              values.office,
+              values.notes,
+              values.employeeName,
+              values.employeeEmail,
+              values.equipmentId,
+              values.accessoryId,
+              item.pointId,
+            ]
+          );
+          const updated = await selectPoint(db, item.pointId);
+          const changes = diffFields(POINT_FIELDS, pointsById.get(item.pointId), updated);
+          if (changes.length > 0) {
+            await recordHistory(db, pointHistoryEntry(req, networkSwitch, 'update', updated, changes));
+          }
+        }
+
+        for (const item of creates) {
+          const { values } = item;
+          const result = await db.query(
+            `INSERT INTO wall_points
+              (switch_id, point_label, office, port_number, notes, employee_name, employee_email,
+               equipment_id, accessory_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING id`,
+            [
+              networkSwitch.id,
+              values.pointLabel,
+              values.office,
+              values.portNumber,
+              values.notes,
+              values.employeeName,
+              values.employeeEmail,
+              values.equipmentId,
+              values.accessoryId,
+            ]
+          );
+          const created = await selectPoint(db, result.rows[0].id);
+          await recordHistory(
+            db,
+            pointHistoryEntry(req, networkSwitch, 'create', created, diffFields(POINT_FIELDS, null, created))
+          );
+        }
+
+        const all = await db.query(
+          `${POINT_SELECT} WHERE w.switch_id = $1 ORDER BY w.port_number`,
+          [networkSwitch.id]
+        );
+        return all.rows;
+      });
+
+      res.json({
+        ...preview,
+        message: `יובאו ${summary.create} נקודות חדשות ועודכנו ${summary.update}`,
+        points: rows,
+      });
+    } catch (err) {
+      if (err.code === UNIQUE_VIOLATION) {
+        return res.status(409).json({ error: 'הנתונים השתנו בזמן הייבוא. יש לנסות שוב' });
+      }
+      res.status(500).json({ error: err.message });
+    }
+  }
+);
 
 // Wall points for an equipment record: points linked directly to it, plus (as a fallback)
 // unlinked points of the same employee in the record's building and office.

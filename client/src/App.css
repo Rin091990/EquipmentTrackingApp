@@ -1787,3 +1787,88 @@ table tbody tr:hover {
   content: '·';
   margin-inline-end: 10px;
 }
+
+/* ---------- Wall points import ---------- */
+
+.import-dialog {
+  width: min(100%, 760px);
+}
+
+.import-dialog input[type='file'] {
+  max-width: 100%;
+}
+
+.import-file-name {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.import-dialog-error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #b42318;
+  font-size: 14px;
+}
+
+.import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.import-action-unchanged {
+  background: #f2f4f7;
+  color: var(--muted);
+}
+
+.import-show-unchanged {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.import-table-wrapper {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.import-table {
+  margin-top: 12px;
+}
+
+.import-table th:nth-child(1),
+.import-table th:nth-child(2) {
+  width: 64px;
+}
+
+.import-table th:nth-child(3) {
+  width: 100px;
+}
+
+.import-table th:nth-child(4) {
+  width: 96px;
+}
+
+.import-details {
+  white-space: normal;
+  font-size: 13px;
+}
+
+.import-row-error .import-details {
+  color: #b42318;
+}
+
+.import-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
