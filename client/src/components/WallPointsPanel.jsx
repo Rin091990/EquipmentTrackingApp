@@ -46,6 +46,7 @@ function WallPointsPanel({
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState(emptyPointForm);
   const [deleteCandidate, setDeleteCandidate] = useState(null);
+  const [portFilter, setPortFilter] = useState(null);
 
   const switchId = networkSwitch.id;
 
@@ -146,8 +147,20 @@ function WallPointsPanel({
     }
   };
 
-  const selectFreePort = (port) => {
-    if (!isAdmin || usedPorts.has(port)) return;
+  // A filter on a port that no longer has a point (deleted / moved) falls back to showing all.
+  const activePortFilter = usedPorts.has(portFilter) ? portFilter : null;
+  const visiblePoints = activePortFilter
+    ? points.filter((point) => point.port_number === activePortFilter)
+    : points;
+
+  const handlePortClick = (port) => {
+    if (usedPorts.has(port)) {
+      setPortFilter((current) => (current === port ? null : port));
+      return;
+    }
+
+    if (!isAdmin) return;
+    setPortFilter(null);
     setNewPoint((current) => ({ ...current, portNumber: String(port) }));
     document.getElementById('new-point-label')?.focus();
   };
@@ -185,25 +198,30 @@ function WallPointsPanel({
         </button>
       </div>
 
-      <div className="port-map" role="list" aria-label="מפת פורטים">
+      <div className="port-map" role="group" aria-label="מפת פורטים">
         {ports.map((port) => {
           const owner = usedPorts.get(port);
-          const isSelected = newPoint.portNumber === String(port);
+          const isSelected = !owner && newPoint.portNumber === String(port);
+          const isFiltered = activePortFilter === port;
 
           return (
             <button
               key={port}
               type="button"
-              role="listitem"
               className={`port-cell ${owner ? 'port-cell-used' : ''} ${
                 isSelected ? 'port-cell-selected' : ''
+              } ${isFiltered ? 'port-cell-filtered' : ''} ${
+                activePortFilter && owner && !isFiltered ? 'port-cell-dimmed' : ''
               }`}
               title={
                 owner
-                  ? `פורט ${port} ← נקודה ${owner.point_label}${owner.office ? ` (משרד ${owner.office})` : ''}`
+                  ? `פורט ${port} ← נקודה ${owner.point_label}${
+                      owner.office ? ` (משרד ${owner.office})` : ''
+                    } · לחיצה מציגה רק את הפורט הזה`
                   : `פורט ${port} פנוי`
               }
-              onClick={() => selectFreePort(port)}
+              aria-pressed={owner ? isFiltered : undefined}
+              onClick={() => handlePortClick(port)}
               disabled={!isAdmin && !owner}
             >
               <span className="port-cell-number">{port}</span>
@@ -215,6 +233,7 @@ function WallPointsPanel({
       <div className="port-map-legend" aria-hidden="true">
         <span><i className="legend-swatch legend-free" /> פנוי</span>
         <span><i className="legend-swatch legend-used" /> משויך לנקודה</span>
+        <span>לחיצה על פורט משויך מציגה רק אותו</span>
         {isAdmin && <span>לחיצה על פורט פנוי בוחרת אותו להוספה</span>}
       </div>
 
@@ -277,6 +296,20 @@ function WallPointsPanel({
         <StatusMessage>עדיין לא הוגדרו נקודות ל-switch הזה.</StatusMessage>
       ) : (
         <div className="table-wrapper">
+          {activePortFilter && (
+            <div className="port-filter-bar" role="status">
+              <span>
+                מוצג רק פורט <strong>{activePortFilter}</strong>
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setPortFilter(null)}
+              >
+                הצג הכל ({points.length})
+              </button>
+            </div>
+          )}
           <table className="wall-points-table">
             <thead>
               <tr>
@@ -292,7 +325,7 @@ function WallPointsPanel({
               </tr>
             </thead>
             <tbody>
-              {points.map((point) => {
+              {visiblePoints.map((point) => {
                 const isEditing = editingId === point.id;
 
                 if (isEditing) {
