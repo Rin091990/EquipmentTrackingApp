@@ -33,7 +33,6 @@ function NetworkPointDialog({ point, onClose }) {
     ['שם Switch', point.switch_name],
     ['כתובת IP', point.switch_ip, 'ltr'],
     ['כתובת MAC', point.switch_mac, 'ltr'],
-    ['POE', point.switch_poe_ports ? `${point.switch_poe_ports} פורטים` : null],
     ['מיקום', point.switch_location],
   ];
 
