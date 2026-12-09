@@ -37,7 +37,7 @@ describe('switches', () => {
     const res = await request(app)
       .post('/api/switches')
       .set('Authorization', `Bearer ${token}`)
-      .send({ building: 'הנדסה', name: 'SW-1', portCount: 24 });
+      .send({ building: 'הנדסה', manufacturer: 'Cisco', name: 'SW-1', portCount: 24 });
 
     expect(res.status).toBe(403);
   });
@@ -47,23 +47,77 @@ describe('switches', () => {
     const res = await request(app)
       .post('/api/switches')
       .set('Authorization', `Bearer ${token}`)
-      .send({ building: 'הנדסה', name: 'SW-1', portCount: 0 });
+      .send({ building: 'הנדסה', manufacturer: 'Cisco', name: 'SW-1', portCount: 0 });
 
     expect(res.status).toBe(400);
     expect(__mockQuery).not.toHaveBeenCalled();
   });
 
-  it('creates a switch', async () => {
+  it('requires a manufacturer', async () => {
+    const token = await loginAs(app, 'admin');
+    const res = await request(app)
+      .post('/api/switches')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ building: 'הנדסה', name: 'SW-1', portCount: 24 });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('creates a switch and normalizes the MAC address', async () => {
     const token = await loginAs(app, 'admin');
     __mockQuery.mockResolvedValueOnce({ rows: [{ ...sampleSwitch, point_count: 0 }] });
 
     const res = await request(app)
       .post('/api/switches')
       .set('Authorization', `Bearer ${token}`)
-      .send({ building: ' הנדסה ', name: 'SW-1', portCount: '24', ipAddress: '10.0.0.2' });
+      .send({
+        building: ' הנדסה ',
+        manufacturer: 'Cisco',
+        name: 'SW-1',
+        macAddress: 'aabb.ccdd.eeff',
+        ipAddress: '10.0.0.2',
+        poePorts: '24',
+        portCount: '48',
+      });
 
     expect(res.status).toBe(201);
-    expect(__mockQuery.mock.calls[0][1]).toEqual(['הנדסה', 'SW-1', null, '10.0.0.2', 24]);
+    expect(__mockQuery.mock.calls[0][1]).toEqual([
+      'הנדסה',
+      'Cisco',
+      'SW-1',
+      'AA:BB:CC:DD:EE:FF',
+      '10.0.0.2',
+      24,
+      48,
+    ]);
+  });
+
+  it('allows a switch without POE', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery.mockResolvedValueOnce({ rows: [sampleSwitch] });
+
+    const res = await request(app)
+      .post('/api/switches')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ building: 'הנדסה', manufacturer: 'HP', name: 'SW-2', poePorts: '', portCount: 24 });
+
+    expect(res.status).toBe(201);
+    expect(__mockQuery.mock.calls[0][1][5]).toBeNull();
+  });
+
+  it.each([
+    [{ macAddress: 'not-a-mac' }, 'invalid MAC'],
+    [{ poePorts: 16 }, 'POE not in 12/24/48'],
+    [{ poePorts: 48, portCount: 24 }, 'more POE ports than ports'],
+  ])('rejects %o (%s)', async (overrides) => {
+    const token = await loginAs(app, 'admin');
+    const res = await request(app)
+      .post('/api/switches')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ building: 'הנדסה', manufacturer: 'Cisco', name: 'SW-1', portCount: 24, ...overrides });
+
+    expect(res.status).toBe(400);
+    expect(__mockQuery).not.toHaveBeenCalled();
   });
 });
 

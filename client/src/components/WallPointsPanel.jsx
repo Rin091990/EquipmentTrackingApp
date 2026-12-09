@@ -169,7 +169,10 @@ function WallPointsPanel({
           <h3 id="wall-points-title">נקודות קיר ב-{networkSwitch.name}</h3>
           <p>
             {points.length} מתוך {networkSwitch.port_count} פורטים משויכים
-            {networkSwitch.location ? ` · ${networkSwitch.location}` : ''}
+            {[networkSwitch.manufacturer, networkSwitch.ip_address, networkSwitch.location]
+              .filter(Boolean)
+              .map((detail) => ` · ${detail}`)
+              .join('')}
           </p>
         </div>
         <button

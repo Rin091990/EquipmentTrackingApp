@@ -3,7 +3,16 @@ import StatusMessage from './StatusMessage';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 import WallPointsPanel from './WallPointsPanel';
 
-const emptySwitchForm = { name: '', location: '', ipAddress: '', portCount: '24' };
+const emptySwitchForm = {
+  manufacturer: '',
+  name: '',
+  macAddress: '',
+  ipAddress: '',
+  poePorts: '',
+  portCount: '24',
+};
+
+const POE_OPTIONS = ['12', '24', '48'];
 
 const errorText = (err) => err.response?.data?.error || err.message;
 
@@ -118,7 +127,19 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized }) {
       {isAdmin && showForm && (
         <form className="switch-form" onSubmit={handleCreateSwitch}>
           <div className="form-group">
-            <label htmlFor="switch-name">שם switch:</label>
+            <label htmlFor="switch-manufacturer">חברה:</label>
+            <input
+              id="switch-manufacturer"
+              name="manufacturer"
+              type="text"
+              placeholder="למשל Cisco"
+              value={switchForm.manufacturer}
+              onChange={handleFormChange}
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="switch-name">שם Switch:</label>
             <input
               id="switch-name"
               name="name"
@@ -130,13 +151,16 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized }) {
             />
           </div>
           <div className="form-group">
-            <label htmlFor="switch-location">מיקום:</label>
+            <label htmlFor="switch-mac">כתובת MAC:</label>
             <input
-              id="switch-location"
-              name="location"
+              id="switch-mac"
+              name="macAddress"
               type="text"
-              placeholder="למשל ארון תקשורת קומה 2"
-              value={switchForm.location}
+              dir="ltr"
+              placeholder="AA:BB:CC:DD:EE:FF"
+              pattern="^\s*([0-9A-Fa-f]{2}[:\-]?){5}[0-9A-Fa-f]{2}\s*$|^\s*[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\s*$"
+              title="לדוגמה AA:BB:CC:DD:EE:FF"
+              value={switchForm.macAddress}
               onChange={handleFormChange}
             />
           </div>
@@ -151,6 +175,22 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized }) {
               value={switchForm.ipAddress}
               onChange={handleFormChange}
             />
+          </div>
+          <div className="form-group">
+            <label htmlFor="switch-poe">POE:</label>
+            <select
+              id="switch-poe"
+              name="poePorts"
+              value={switchForm.poePorts}
+              onChange={handleFormChange}
+            >
+              <option value="">ללא POE</option>
+              {POE_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="form-group">
             <label htmlFor="switch-ports">מספר פורטים:</label>
@@ -180,9 +220,11 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized }) {
           <table>
             <thead>
               <tr>
-                <th scope="col">שם switch</th>
-                <th scope="col">מיקום</th>
+                <th scope="col">חברה</th>
+                <th scope="col">שם Switch</th>
+                <th scope="col">כתובת MAC</th>
                 <th scope="col">כתובת IP</th>
+                <th scope="col">POE</th>
                 <th scope="col">פורטים בשימוש</th>
                 <th scope="col" className="switch-actions-column">
                   פריטים
@@ -195,11 +237,15 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized }) {
 
                 return (
                   <tr key={item.id} className={isOpen ? 'data-row-selected' : undefined}>
+                    <td title={item.manufacturer || ''}>{item.manufacturer || '-'}</td>
                     <td title={item.name}>{item.name}</td>
-                    <td title={item.location || ''}>{item.location || '-'}</td>
+                    <td dir="ltr" className="switch-ip-cell" title={item.mac_address || ''}>
+                      {item.mac_address || '-'}
+                    </td>
                     <td dir="ltr" className="switch-ip-cell">
                       {item.ip_address || '-'}
                     </td>
+                    <td>{item.poe_ports || '-'}</td>
                     <td>
                       <span className="port-usage">
                         {item.point_count} / {item.port_count}

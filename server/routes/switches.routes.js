@@ -17,6 +17,15 @@ const trimOrNull = (value) => {
   return text || null;
 };
 
+const POE_OPTIONS = [12, 24, 48];
+
+// Accepts AA:BB:CC:DD:EE:FF, AA-BB-..., AABB.CCDD.EEFF or plain hex; returns AA:BB:CC:DD:EE:FF.
+const normalizeMac = (value) => {
+  const hex = String(value ?? '').replace(/[\s:.-]/g, '').toUpperCase();
+  if (!/^[0-9A-F]{12}$/.test(hex)) return null;
+  return hex.match(/.{2}/g).join(':');
+};
+
 const sendPortTaken = (res) =>
   res.status(409).json({ error: 'הפורט הזה כבר משויך לנקודה אחרת ב-switch' });
 
@@ -43,22 +52,47 @@ router.get('/switches', requireAuth, async (req, res) => {
 router.post('/switches', requireAuth, requireAdmin, async (req, res) => {
   try {
     const building = trimOrNull(req.body.building);
+    const manufacturer = trimOrNull(req.body.manufacturer);
     const name = trimOrNull(req.body.name);
     const portCount = toPositiveInt(req.body.portCount);
+    const rawMac = trimOrNull(req.body.macAddress);
+    const macAddress = rawMac ? normalizeMac(rawMac) : null;
+    const poePorts = trimOrNull(req.body.poePorts) ? toPositiveInt(req.body.poePorts) : null;
 
-    if (!building || !name) {
-      return res.status(400).json({ error: 'חסר שם switch או מבנה!' });
+    if (!building || !name || !manufacturer) {
+      return res.status(400).json({ error: 'חסרים חברה, שם switch או מבנה!' });
     }
 
     if (!portCount || portCount > MAX_PORTS) {
       return res.status(400).json({ error: `מספר פורטים חייב להיות בין 1 ל-${MAX_PORTS}` });
     }
 
+    if (rawMac && !macAddress) {
+      return res.status(400).json({ error: 'כתובת MAC לא תקינה (לדוגמה AA:BB:CC:DD:EE:FF)' });
+    }
+
+    if (trimOrNull(req.body.poePorts) && !POE_OPTIONS.includes(poePorts)) {
+      return res.status(400).json({ error: 'POE חייב להיות 12, 24 או 48' });
+    }
+
+    if (poePorts && poePorts > portCount) {
+      return res.status(400).json({ error: 'מספר פורטי POE לא יכול לעלות על מספר הפורטים' });
+    }
+
     const result = await client.query(
-      `INSERT INTO network_switches (building, name, location, ip_address, port_count)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO network_switches
+        (building, manufacturer, name, mac_address, ip_address, poe_ports, port_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *, 0 AS point_count`,
-      [building, name, trimOrNull(req.body.location), trimOrNull(req.body.ipAddress), portCount]
+      [
+        building,
+        manufacturer,
+        name,
+        macAddress,
+        trimOrNull(req.body.ipAddress),
+        poePorts,
+        portCount,
+      ]
     );
 
     res.status(201).json({ message: 'ה-switch נשמר בהצלחה!', row: result.rows[0] });

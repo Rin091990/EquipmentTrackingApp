@@ -1143,6 +1143,18 @@ table tbody tr:hover {
   margin-top: 18px;
 }
 
+.switch-form {
+  grid-template-columns: repeat(6, minmax(110px, 1fr)) auto;
+}
+
+.switch-form select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #cfd8e3;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
 .switch-form .form-group,
 .wall-point-form .form-group {
   margin-bottom: 0;
@@ -1391,7 +1403,7 @@ table tbody tr:hover {
   }
 
   .switch-section table {
-    min-width: 560px;
+    min-width: 760px;
   }
 
   .accessory-submit {
