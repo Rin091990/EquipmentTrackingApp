@@ -1,4 +1,57 @@
+import { useEffect, useState } from 'react';
 import StatusBadge from './StatusBadge';
+
+// Words in a wall point's notes that tie it to an equipment category.
+const categoryNoteWords = {
+  computer: ['מחשב'],
+  phone: ['פלאפון', 'טלפון'],
+};
+
+// When the employee has several points (e.g. computer and phone), prefer the ones whose
+// notes mention this equipment's category; otherwise show all of them.
+function pickRelevantPoints(points, category) {
+  const words = categoryNoteWords[category] || [];
+  const matching = points.filter((point) =>
+    words.some((word) => String(point.notes || '').includes(word))
+  );
+  return matching.length > 0 ? matching : points;
+}
+
+function NetworkPointTiles({ points }) {
+  if (points === null) {
+    return (
+      <div className="details-item details-item-network">
+        <dt>נקודת רשת</dt>
+        <dd>טוען...</dd>
+      </div>
+    );
+  }
+
+  if (points.length === 0) {
+    return (
+      <div className="details-item details-item-network details-item-network-empty">
+        <dt>נקודת רשת</dt>
+        <dd>לא משויך</dd>
+      </div>
+    );
+  }
+
+  return points.map((point) => (
+    <div
+      className="details-item details-item-network"
+      key={point.id}
+      title={`פורט ${point.port_number} ב-${point.switch_name}${
+        point.switch_ip ? ` (${point.switch_ip})` : ''
+      } · נקודה ${point.point_label}`}
+    >
+      <dt>נקודת רשת</dt>
+      <dd>פורט {point.port_number}</dd>
+      <span className="details-item-sub">
+        {point.point_label} · {point.switch_name}
+      </span>
+    </div>
+  ));
+}
 
 function DetailsPanel({
   detailsRow,
@@ -13,7 +66,31 @@ function DetailsPanel({
   onDelete,
   onOpenHistory,
   onExportEmployee,
+  api,
 }) {
+  const [networkPoints, setNetworkPoints] = useState(null);
+  const rowId = detailsRow?.id;
+
+  useEffect(() => {
+    if (!rowId || !api) return undefined;
+
+    let cancelled = false;
+    setNetworkPoints(null);
+    api
+      .get(`/equipment/${rowId}/wall-points`)
+      .then((response) => {
+        if (!cancelled) setNetworkPoints(response.data);
+      })
+      .catch(() => {
+        if (!cancelled) setNetworkPoints([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // Refetch when the fields the link depends on are edited.
+  }, [api, rowId, detailsRow?.name, detailsRow?.email, detailsRow?.building, detailsRow?.office]);
+
   if (!detailsRow) return null;
 
   const isDetailsEditing = editingId === detailsRow.id;
@@ -55,6 +132,11 @@ function DetailsPanel({
             <dd>{value || '-'}</dd>
           </div>
         ))}
+        {api && (
+          <NetworkPointTiles
+            points={networkPoints && pickRelevantPoints(networkPoints, detailsRow.category)}
+          />
+        )}
       </dl>
 
       {isAdmin && isDetailsEditing && (

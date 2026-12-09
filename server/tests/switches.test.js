@@ -273,3 +273,24 @@ describe('wall points', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('GET /api/equipment/:id/wall-points', () => {
+  it('requires authentication', async () => {
+    const res = await request(app).get('/api/equipment/5/wall-points');
+    expect(res.status).toBe(401);
+  });
+
+  it('returns the wall points linked to the equipment employee', async () => {
+    const token = await loginAs(app, 'viewer');
+    const linked = { id: 2, point_label: 'A-10', port_number: 9, switch_name: 'Handasa01' };
+    __mockQuery.mockResolvedValueOnce({ rows: [linked] });
+
+    const res = await request(app)
+      .get('/api/equipment/5/wall-points')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([linked]);
+    expect(__mockQuery.mock.calls[0][1]).toEqual(['5']);
+  });
+});

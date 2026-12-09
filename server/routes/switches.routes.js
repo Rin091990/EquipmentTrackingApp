@@ -219,6 +219,30 @@ router.post('/switches/:id/wall-points', requireAuth, requireAdmin, async (req, 
   }
 });
 
+// Wall points linked to the employee of an equipment record, in the record's building and office.
+router.get('/equipment/:id/wall-points', requireAuth, async (req, res) => {
+  try {
+    const result = await client.query(
+      `SELECT w.id, w.point_label, w.port_number, w.office, w.notes,
+              s.id AS switch_id, s.name AS switch_name, s.ip_address AS switch_ip
+       FROM forms f
+       JOIN wall_points w
+         ON w.employee_name = TRIM(f.name)
+        AND COALESCE(w.employee_email, '') = COALESCE(TRIM(f.email), '')
+        AND w.office = TRIM(f.office)
+       JOIN network_switches s
+         ON s.id = w.switch_id
+        AND s.building = TRIM(f.building)
+       WHERE f.id = $1
+       ORDER BY s.name, w.port_number`,
+      [req.params.id]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.put('/wall-points/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
     const existing = await client.query('SELECT * FROM wall_points WHERE id = $1', [

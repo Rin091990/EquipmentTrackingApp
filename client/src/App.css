@@ -772,7 +772,7 @@ textarea:focus-visible,
 
 .details-list {
   display: grid;
-  grid-template-columns: repeat(11, minmax(72px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 10px;
   margin: 0 0 16px;
 }
@@ -783,6 +783,36 @@ textarea:focus-visible,
   border-radius: 6px;
   min-width: 0;
   padding: 10px 8px;
+}
+
+.details-item-network {
+  background: #edf9fb;
+  border-color: var(--brand-cyan);
+}
+
+.details-item-network dd {
+  color: var(--brand-navy);
+}
+
+.details-item-network-empty {
+  background: white;
+  border-style: dashed;
+  border-color: #cfd8e3;
+}
+
+.details-item-network-empty dd {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.details-item-sub {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .details-item dt {

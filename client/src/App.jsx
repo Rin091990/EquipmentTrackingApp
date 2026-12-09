@@ -569,6 +569,7 @@ function App() {
     onDelete: handleDelete,
     onOpenHistory: openItemHistory,
     onExportEmployee: handleEmployeeEquipmentExport,
+    api,
   };
 
   const sharedDialogProps = {
