@@ -11,6 +11,7 @@ app.use(cors());
 app.use('/api', require('./routes/auth.routes'));
 app.use('/api', require('./routes/equipment.routes'));
 app.use('/api', require('./routes/accessories.routes'));
+app.use('/api', require('./routes/switches.routes'));
 app.use('/api', require('./routes/export.routes'));
 
 if (require.main === module) {

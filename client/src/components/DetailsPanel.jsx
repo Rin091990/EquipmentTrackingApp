@@ -1,4 +1,59 @@
+import { useCallback, useEffect, useState } from 'react';
 import StatusBadge from './StatusBadge';
+import NetworkPointDialog from './NetworkPointDialog';
+
+// Words in a wall point's notes that tie it to an equipment category.
+const categoryNoteWords = {
+  computer: ['מחשב'],
+  phone: ['פלאפון', 'טלפון'],
+};
+
+// When the employee has several points (e.g. computer and phone), prefer the ones whose
+// notes mention this equipment's category; otherwise show all of them.
+function pickRelevantPoints(points, category) {
+  const words = categoryNoteWords[category] || [];
+  const matching = points.filter((point) =>
+    words.some((word) => String(point.notes || '').includes(word))
+  );
+  return matching.length > 0 ? matching : points;
+}
+
+function NetworkPointTiles({ points, onOpen }) {
+  if (points === null) {
+    return (
+      <div className="details-item details-item-network">
+        <dt>נקודה בקיר</dt>
+        <dd>טוען...</dd>
+      </div>
+    );
+  }
+
+  if (points.length === 0) {
+    return (
+      <div className="details-item details-item-network details-item-network-empty">
+        <dt>נקודה בקיר</dt>
+        <dd>לא משויך</dd>
+      </div>
+    );
+  }
+
+  return points.map((point) => (
+    <div className="details-item details-item-network details-item-clickable" key={point.id}>
+      <dt>נקודה בקיר</dt>
+      <dd>
+        <button
+          type="button"
+          className="network-point-button"
+          onClick={() => onOpen(point)}
+          aria-haspopup="dialog"
+          title="הצג את כל פרטי הנקודה"
+        >
+          {point.point_label}
+        </button>
+      </dd>
+    </div>
+  ));
+}
 
 function DetailsPanel({
   detailsRow,
@@ -13,7 +68,34 @@ function DetailsPanel({
   onDelete,
   onOpenHistory,
   onExportEmployee,
+  api,
 }) {
+  const [networkPoints, setNetworkPoints] = useState(null);
+  const [openPoint, setOpenPoint] = useState(null);
+  const closePointDialog = useCallback(() => setOpenPoint(null), []);
+  const rowId = detailsRow?.id;
+
+  useEffect(() => {
+    if (!rowId || !api) return undefined;
+
+    let cancelled = false;
+    setNetworkPoints(null);
+    setOpenPoint(null);
+    api
+      .get(`/equipment/${rowId}/wall-points`)
+      .then((response) => {
+        if (!cancelled) setNetworkPoints(response.data);
+      })
+      .catch(() => {
+        if (!cancelled) setNetworkPoints([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // Refetch when the fields the link depends on are edited.
+  }, [api, rowId, detailsRow?.name, detailsRow?.email, detailsRow?.building, detailsRow?.office]);
+
   if (!detailsRow) return null;
 
   const isDetailsEditing = editingId === detailsRow.id;
@@ -33,6 +115,7 @@ function DetailsPanel({
 
   return (
     <aside className="details-panel" aria-label="פרטי ציוד">
+      <NetworkPointDialog point={openPoint} onClose={closePointDialog} />
       <div className="details-panel-header">
         <div>
           <h3>פרטי ציוד</h3>
@@ -55,6 +138,12 @@ function DetailsPanel({
             <dd>{value || '-'}</dd>
           </div>
         ))}
+        {api && (
+          <NetworkPointTiles
+            points={networkPoints && pickRelevantPoints(networkPoints, detailsRow.category)}
+            onOpen={setOpenPoint}
+          />
+        )}
       </dl>
 
       {isAdmin && isDetailsEditing && (
