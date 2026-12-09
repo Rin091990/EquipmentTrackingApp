@@ -9,6 +9,7 @@ import BuildingDetailsPage from './components/BuildingDetailsPage';
 import OfficeDetailsPage from './components/OfficeDetailsPage';
 import ItemHistoryPage from './components/ItemHistoryPage';
 import EquipmentWorkspacePage from './components/EquipmentWorkspacePage';
+import { employeeKey } from './components/WallPointsPanel';
 
 function getSavedAuth() {
   try {
@@ -123,6 +124,29 @@ function App() {
 
     return sortRows(filteredRows);
   }, [buildingSearchTerm, data, selectedBuilding, sortRows]);
+
+  // Unique employees of the selected building (ignores the building search box).
+  const selectedBuildingEmployees = useMemo(() => {
+    if (!selectedBuilding) return [];
+
+    const employees = new Map();
+    data.forEach((row) => {
+      const name = String(row.name || '').trim();
+      if (!name || row.building?.trim() !== selectedBuilding) return;
+
+      const email = String(row.email || '').trim();
+      const key = employeeKey(name, email);
+      const office = String(row.office || '').trim();
+      const existing = employees.get(key);
+      if (!existing) {
+        employees.set(key, { key, name, email, office });
+      } else if (!existing.office && office) {
+        existing.office = office;
+      }
+    });
+
+    return [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  }, [data, selectedBuilding]);
 
   const selectedOfficeRows = useMemo(() => {
     if (!selectedOffice) return [];
@@ -624,6 +648,7 @@ function App() {
         onSortToggle={handleSortToggle}
         api={api}
         onNotify={showNotification}
+        buildingEmployees={selectedBuildingEmployees}
       />
     );
   }

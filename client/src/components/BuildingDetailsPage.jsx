@@ -33,6 +33,7 @@ function BuildingDetailsPage({
   onSortToggle,
   api,
   onNotify,
+  buildingEmployees,
 }) {
   return (
     <div className="app-container">
@@ -93,6 +94,7 @@ function BuildingDetailsPage({
         isAdmin={isAdmin}
         onNotify={onNotify}
         onUnauthorized={onLogout}
+        employees={buildingEmployees}
       />
     </div>
   );

@@ -158,7 +158,7 @@ describe('wall points', () => {
       .send({ pointLabel: '250-1', office: '250', portNumber: '3' });
 
     expect(res.status).toBe(201);
-    expect(__mockQuery.mock.calls[1][1]).toEqual([7, '250-1', '250', 3, null]);
+    expect(__mockQuery.mock.calls[1][1]).toEqual([7, '250-1', '250', 3, null, null, null]);
   });
 
   it('returns 409 when the port is already used', async () => {
@@ -187,7 +187,59 @@ describe('wall points', () => {
       .send({ pointLabel: '250-1', portNumber: 5, notes: 'מדפסת' });
 
     expect(res.status).toBe(200);
-    expect(__mockQuery.mock.calls[2][1]).toEqual(['250-1', null, 5, 'מדפסת', 1]);
+    expect(__mockQuery.mock.calls[2][1]).toEqual(['250-1', null, 5, 'מדפסת', null, null, 1]);
+  });
+
+  it('links a wall point to an employee from the same building', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery
+      .mockResolvedValueOnce({ rows: [sampleSwitch] })
+      .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 2, employee_name: 'ניר' }] });
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        pointLabel: 'A-10',
+        portNumber: 9,
+        employeeName: ' ניר ',
+        employeeEmail: 'nir@example.com',
+      });
+
+    expect(res.status).toBe(201);
+    expect(__mockQuery.mock.calls[1][1]).toEqual(['הנדסה', 'ניר', 'nir@example.com']);
+    expect(__mockQuery.mock.calls[2][1]).toEqual([
+      7, 'A-10', null, 9, null, 'ניר', 'nir@example.com',
+    ]);
+  });
+
+  it('rejects an employee who is not in the switch building', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery.mockResolvedValueOnce({ rows: [sampleSwitch] }).mockResolvedValueOnce({ rows: [] });
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ pointLabel: 'A-10', portNumber: 9, employeeName: 'זר', employeeEmail: 'x@y.com' });
+
+    expect(res.status).toBe(400);
+    expect(__mockQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores an employee email without a name', async () => {
+    const token = await loginAs(app, 'admin');
+    __mockQuery
+      .mockResolvedValueOnce({ rows: [sampleSwitch] })
+      .mockResolvedValueOnce({ rows: [{ id: 3 }] });
+
+    const res = await request(app)
+      .post('/api/switches/7/wall-points')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ pointLabel: 'A-11', portNumber: 10, employeeName: '', employeeEmail: 'x@y.com' });
+
+    expect(res.status).toBe(201);
+    expect(__mockQuery.mock.calls[1][1].slice(5)).toEqual([null, null]);
   });
 
   it('returns 404 when deleting a missing wall point', async () => {

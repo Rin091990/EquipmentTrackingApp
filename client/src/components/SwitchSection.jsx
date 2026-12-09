@@ -16,7 +16,7 @@ const POE_OPTIONS = ['12', '24', '48'];
 
 const errorText = (err) => err.response?.data?.error || err.message;
 
-function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized }) {
+function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized, employees }) {
   const [switches, setSwitches] = useState([]);
   const [loading, setLoading] = useState(false);
   const [switchForm, setSwitchForm] = useState(emptySwitchForm);
@@ -292,6 +292,7 @@ function SwitchSection({ api, building, isAdmin, onNotify, onUnauthorized }) {
           onRequestError={handleRequestError}
           onNotify={onNotify}
           onPointCountChange={handlePointCountChange}
+          employees={employees}
         />
       )}
     </section>

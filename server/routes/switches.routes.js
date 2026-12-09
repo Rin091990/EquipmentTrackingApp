@@ -124,14 +124,36 @@ const findSwitch = async (switchId) => {
   return result.rows[0] || null;
 };
 
-const validateWallPoint = (body, networkSwitch) => {
+// The employee must appear in the equipment records of the switch's building.
+const employeeInBuilding = async (building, name, email) => {
+  const result = await client.query(
+    `SELECT 1 FROM forms
+     WHERE TRIM(building) = $1
+       AND TRIM(name) = $2
+       AND COALESCE(TRIM(email), '') = COALESCE($3, '')
+     LIMIT 1`,
+    [building, name, email]
+  );
+  return result.rows.length > 0;
+};
+
+const validateWallPoint = async (body, networkSwitch) => {
   const pointLabel = trimOrNull(body.pointLabel);
   const portNumber = toPositiveInt(body.portNumber);
+  const employeeName = trimOrNull(body.employeeName);
+  const employeeEmail = employeeName ? trimOrNull(body.employeeEmail) : null;
 
   if (!pointLabel) return { error: 'חסר מספר נקודה בקיר!' };
 
   if (!portNumber || portNumber > networkSwitch.port_count) {
     return { error: `מספר פורט חייב להיות בין 1 ל-${networkSwitch.port_count}` };
+  }
+
+  if (
+    employeeName &&
+    !(await employeeInBuilding(networkSwitch.building, employeeName, employeeEmail))
+  ) {
+    return { error: `העובד ${employeeName} לא נמצא במבנה ${networkSwitch.building}` };
   }
 
   return {
@@ -140,6 +162,8 @@ const validateWallPoint = (body, networkSwitch) => {
       portNumber,
       office: trimOrNull(body.office),
       notes: trimOrNull(body.notes),
+      employeeName,
+      employeeEmail,
     },
   };
 };
@@ -163,14 +187,23 @@ router.post('/switches/:id/wall-points', requireAuth, requireAdmin, async (req, 
       return res.status(404).json({ error: 'ה-switch לא נמצא' });
     }
 
-    const { error, values } = validateWallPoint(req.body, networkSwitch);
+    const { error, values } = await validateWallPoint(req.body, networkSwitch);
     if (error) return res.status(400).json({ error });
 
     const result = await client.query(
-      `INSERT INTO wall_points (switch_id, point_label, office, port_number, notes)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO wall_points
+        (switch_id, point_label, office, port_number, notes, employee_name, employee_email)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [networkSwitch.id, values.pointLabel, values.office, values.portNumber, values.notes]
+      [
+        networkSwitch.id,
+        values.pointLabel,
+        values.office,
+        values.portNumber,
+        values.notes,
+        values.employeeName,
+        values.employeeEmail,
+      ]
     );
 
     res.status(201).json({ message: 'הנקודה נשמרה בהצלחה!', row: result.rows[0] });
@@ -191,15 +224,24 @@ router.put('/wall-points/:id', requireAuth, requireAdmin, async (req, res) => {
     }
 
     const networkSwitch = await findSwitch(point.switch_id);
-    const { error, values } = validateWallPoint(req.body, networkSwitch);
+    const { error, values } = await validateWallPoint(req.body, networkSwitch);
     if (error) return res.status(400).json({ error });
 
     const result = await client.query(
       `UPDATE wall_points
-       SET point_label = $1, office = $2, port_number = $3, notes = $4
-       WHERE id = $5
+       SET point_label = $1, office = $2, port_number = $3, notes = $4,
+           employee_name = $5, employee_email = $6
+       WHERE id = $7
        RETURNING *`,
-      [values.pointLabel, values.office, values.portNumber, values.notes, point.id]
+      [
+        values.pointLabel,
+        values.office,
+        values.portNumber,
+        values.notes,
+        values.employeeName,
+        values.employeeEmail,
+        point.id,
+      ]
     );
 
     res.json({ message: 'הנקודה עודכנה בהצלחה!', row: result.rows[0] });

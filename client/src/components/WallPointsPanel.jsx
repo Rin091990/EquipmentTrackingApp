@@ -2,14 +2,60 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import StatusMessage from './StatusMessage';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 
-const emptyPointForm = { pointLabel: '', office: '', portNumber: '', notes: '' };
+const emptyPointForm = {
+  pointLabel: '',
+  office: '',
+  portNumber: '',
+  notes: '',
+  employeeKey: '',
+};
+
+export const employeeKey = (name, email) => JSON.stringify([name || '', email || '']);
 
 const toForm = (point) => ({
   pointLabel: point.point_label || '',
   office: point.office || '',
   portNumber: String(point.port_number),
   notes: point.notes || '',
+  employeeKey: point.employee_name ? employeeKey(point.employee_name, point.employee_email) : '',
 });
+
+const toPayload = ({ employeeKey: key, ...form }) => {
+  const [employeeName, employeeEmail] = key ? JSON.parse(key) : ['', ''];
+  return { ...form, employeeName, employeeEmail };
+};
+
+function EmployeeSelect({ id, value, onChange, employees, office, label }) {
+  const officeText = String(office || '').trim();
+  const sameOffice = officeText ? employees.filter((emp) => emp.office === officeText) : [];
+  const others = officeText ? employees.filter((emp) => emp.office !== officeText) : employees;
+  // Keep a previously linked employee visible even if they no longer appear in the building.
+  const isMissing = value && !employees.some((emp) => emp.key === value);
+
+  const renderOption = (emp) => (
+    <option key={emp.key} value={emp.key}>
+      {emp.name}
+      {emp.office && emp.office !== officeText ? ` (משרד ${emp.office})` : ''}
+    </option>
+  );
+
+  return (
+    <select id={id} name="employeeKey" value={value} onChange={onChange} aria-label={label}>
+      <option value="">ללא עובד</option>
+      {isMissing && <option value={value}>{JSON.parse(value)[0]} (לא נמצא במבנה)</option>}
+      {sameOffice.length > 0 ? (
+        <>
+          <optgroup label={`משרד ${officeText}`}>{sameOffice.map(renderOption)}</optgroup>
+          {others.length > 0 && (
+            <optgroup label="שאר העובדים במבנה">{others.map(renderOption)}</optgroup>
+          )}
+        </>
+      ) : (
+        others.map(renderOption)
+      )}
+    </select>
+  );
+}
 
 function PortSelect({ id, value, onChange, portCount, usedPorts, currentPointId, label }) {
   const ports = Array.from({ length: portCount }, (_, index) => index + 1);
@@ -39,6 +85,7 @@ function WallPointsPanel({
   onRequestError,
   onNotify,
   onPointCountChange,
+  employees = [],
 }) {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -90,14 +137,24 @@ function WallPointsPanel({
     [networkSwitch.port_count]
   );
 
+  // Picking an employee fills in their office when the office field is still empty.
+  const applyFieldChange = (current, name, value) => {
+    const next = { ...current, [name]: value };
+    if (name === 'employeeKey' && value && !current.office.trim()) {
+      const employee = employees.find((emp) => emp.key === value);
+      if (employee?.office) next.office = employee.office;
+    }
+    return next;
+  };
+
   const handleNewPointChange = (e) => {
     const { name, value } = e.target;
-    setNewPoint((current) => ({ ...current, [name]: value }));
+    setNewPoint((current) => applyFieldChange(current, name, value));
   };
 
   const handleEditChange = (e) => {
     const { name, value } = e.target;
-    setEditForm((current) => ({ ...current, [name]: value }));
+    setEditForm((current) => applyFieldChange(current, name, value));
   };
 
   const closeAddForm = () => {
@@ -109,7 +166,7 @@ function WallPointsPanel({
     e.preventDefault();
 
     try {
-      const response = await api.post(`/switches/${switchId}/wall-points`, newPoint);
+      const response = await api.post(`/switches/${switchId}/wall-points`, toPayload(newPoint));
       updatePoints((current) => [...current, response.data.row]);
       closeAddForm();
       onNotify('הנקודה נשמרה בהצלחה!', 'success');
@@ -130,7 +187,7 @@ function WallPointsPanel({
 
   const saveEdit = async (pointId) => {
     try {
-      const response = await api.put(`/wall-points/${pointId}`, editForm);
+      const response = await api.put(`/wall-points/${pointId}`, toPayload(editForm));
       updatePoints((current) =>
         current.map((point) => (point.id === pointId ? response.data.row : point))
       );
@@ -273,6 +330,16 @@ function WallPointsPanel({
             />
           </div>
           <div className="form-group">
+            <label htmlFor="new-point-employee">עובד:</label>
+            <EmployeeSelect
+              id="new-point-employee"
+              value={newPoint.employeeKey}
+              onChange={handleNewPointChange}
+              employees={employees}
+              office={newPoint.office}
+            />
+          </div>
+          <div className="form-group">
             <label htmlFor="new-point-port">פורט ב-switch:</label>
             <PortSelect
               id="new-point-port"
@@ -336,6 +403,7 @@ function WallPointsPanel({
                 <th scope="col">פורט ב-switch</th>
                 <th scope="col">נקודה בקיר</th>
                 <th scope="col">משרד</th>
+                <th scope="col">עובד</th>
                 <th scope="col">הערות</th>
                 {isAdmin && (
                   <th scope="col" className="actions-column">
@@ -381,6 +449,15 @@ function WallPointsPanel({
                         />
                       </td>
                       <td>
+                        <EmployeeSelect
+                          value={editForm.employeeKey}
+                          onChange={handleEditChange}
+                          employees={employees}
+                          office={editForm.office}
+                          label="עובד"
+                        />
+                      </td>
+                      <td>
                         <input
                           className="table-edit-input"
                           name="notes"
@@ -414,6 +491,7 @@ function WallPointsPanel({
                     </td>
                     <td title={point.point_label}>{point.point_label}</td>
                     <td>{point.office || '-'}</td>
+                    <td title={point.employee_email || ''}>{point.employee_name || '-'}</td>
                     <td title={point.notes || ''}>{point.notes || '-'}</td>
                     {isAdmin && (
                       <td className="actions-column">
