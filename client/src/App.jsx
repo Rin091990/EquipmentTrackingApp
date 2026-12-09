@@ -622,6 +622,8 @@ function App() {
         detailsPanelProps={detailsPanelProps}
         sortMode={sortMode}
         onSortToggle={handleSortToggle}
+        api={api}
+        onNotify={showNotification}
       />
     );
   }

@@ -1128,6 +1128,198 @@ table tbody tr:hover {
   background: #edf9fb;
 }
 
+
+/* ---------- Switches & wall points ---------- */
+.switch-section {
+  margin-top: 24px;
+}
+
+.switch-form,
+.wall-point-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(120px, 1fr)) auto;
+  gap: 14px;
+  align-items: end;
+  margin-top: 18px;
+}
+
+.switch-form .form-group,
+.wall-point-form .form-group {
+  margin-bottom: 0;
+}
+
+.switch-form-submit,
+.wall-point-submit {
+  width: auto;
+  min-width: 140px;
+}
+
+.switch-actions-column {
+  width: 150px;
+  text-align: center;
+}
+
+.switch-row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+.switch-delete-button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.switch-ip-cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.port-usage,
+.port-badge {
+  display: inline-block;
+  min-width: 34px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #edf9fb;
+  border: 1px solid #c6eef2;
+  color: var(--brand-navy);
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.wall-points-panel {
+  margin-top: 22px;
+  padding: 20px;
+  border: 1px solid #c6eef2;
+  border-radius: 8px;
+  background: #fbfeff;
+}
+
+.wall-points-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wall-points-header h3 {
+  margin: 0;
+  color: var(--brand-navy);
+}
+
+.wall-points-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.port-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.port-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.port-cell:hover:not(:disabled) {
+  border-color: var(--brand-cyan);
+}
+
+.port-cell:disabled {
+  cursor: default;
+}
+
+.port-cell-number {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.port-cell-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.port-cell-used {
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
+  color: white;
+}
+
+.port-cell-selected {
+  border: 2px solid var(--brand-cyan);
+  background: #edf9fb;
+  color: var(--brand-navy);
+}
+
+.port-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 4px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.legend-free {
+  border: 1px solid var(--line);
+  background: var(--card-bg);
+}
+
+.legend-used {
+  background: var(--brand-navy);
+}
+
+.wall-points-table select {
+  width: 100%;
+  padding: 6px;
+  border: 1px solid #cfd4dc;
+  border-radius: 5px;
+  font-size: 13px;
+}
+
+.wall-points-table .table-edit-input {
+  width: 100%;
+}
+
+.wall-point-form select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #cfd8e3;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
 @media (max-width: 768px) {
   .main-content {
     grid-template-columns: 1fr;
@@ -1182,8 +1374,24 @@ table tbody tr:hover {
   }
 
   .accessory-form,
-  .accessory-item {
+  .accessory-item,
+  .switch-form,
+  .wall-point-form {
     grid-template-columns: 1fr;
+  }
+
+  .switch-form-submit,
+  .wall-point-submit {
+    width: 100%;
+  }
+
+  .wall-points-table-wrapper,
+  .switch-section .table-wrapper {
+    overflow-x: auto;
+  }
+
+  .switch-section table {
+    min-width: 560px;
   }
 
   .accessory-submit {

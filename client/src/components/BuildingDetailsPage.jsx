@@ -5,6 +5,7 @@ import StatusMessage from './StatusMessage';
 import BulkActions from './BulkActions';
 import EquipmentTable from './EquipmentTable';
 import DetailsPanel from './DetailsPanel';
+import SwitchSection from './SwitchSection';
 
 function BuildingDetailsPage({
   notification,
@@ -30,6 +31,8 @@ function BuildingDetailsPage({
   detailsPanelProps,
   sortMode,
   onSortToggle,
+  api,
+  onNotify,
 }) {
   return (
     <div className="app-container">
@@ -83,6 +86,14 @@ function BuildingDetailsPage({
         )}
         <DetailsPanel detailsRow={detailsRow} isAdmin={isAdmin} {...detailsPanelProps} />
       </section>
+
+      <SwitchSection
+        api={api}
+        building={selectedBuilding}
+        isAdmin={isAdmin}
+        onNotify={onNotify}
+        onUnauthorized={onLogout}
+      />
     </div>
   );
 }
