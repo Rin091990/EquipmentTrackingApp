@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import './App.css';
-import { API_URL, emptyForm, emptyAccessoryForm, emptyEditForm } from './constants';
+import {
+  API_URL,
+  emptyForm,
+  emptyAccessoryForm,
+  emptyEditForm,
+  normalizeEquipmentStatus,
+} from './constants';
 import LoginPage from './components/LoginPage';
 import MenuPage from './components/MenuPage';
 import BuildingsPage from './components/BuildingsPage';
@@ -184,7 +190,7 @@ function App() {
     const normalizedSearch = searchTerm.trim().toLowerCase();
 
     const rows = data.filter((row) => {
-      const normalizedStatus = row.status === 'scrapped' ? 'scrapped' : 'active';
+      const normalizedStatus = normalizeEquipmentStatus(row.status);
       const matchesStatus = normalizedStatus === statusFilter;
       const matchesGeneralSearch = normalizedSearch
         ? [
@@ -564,6 +570,21 @@ function App() {
   };
 
   const closeNotification = () => setNotification(null);
+
+  // After returning / assigning / scrapping equipment from the details panel.
+  const handleEquipmentChanged = async (message, row) => {
+    await fetchData();
+    setDetailsRow(row || null);
+    showNotification(message, 'success');
+  };
+
+  const handleRequestError = (err, prefix) => {
+    if (err.response?.status === 401) {
+      handleLogout();
+      return;
+    }
+    showNotification(`${prefix}: ${err.response?.data?.error || err.message}`, 'error');
+  };
   const clearNetworkFocus = useCallback(() => setNetworkFocus(null), []);
 
   // Opens a building page, optionally at a switch / port (from search or the dashboard).
@@ -587,6 +608,9 @@ function App() {
     onOpenHistory: openItemHistory,
     onExportEmployee: handleEmployeeEquipmentExport,
     api,
+    allRows: data,
+    onEquipmentChanged: handleEquipmentChanged,
+    onRequestError: handleRequestError,
   };
 
   const sharedDialogProps = {
@@ -749,9 +773,7 @@ function App() {
       }}
       onImportSubmit={handleExcelImport}
       statusFilter={statusFilter}
-      onToggleStatusFilter={() =>
-        setStatusFilter((current) => (current === 'active' ? 'scrapped' : 'active'))
-      }
+      onStatusFilterChange={setStatusFilter}
       searchTerm={searchTerm}
       onSearchTermChange={setSearchTerm}
       selectedRowIds={selectedRowIds}
