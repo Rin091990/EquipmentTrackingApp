@@ -286,6 +286,59 @@ describe('existing flows release wall points too', () => {
     expect(callsOf(SQL.clearPoint)).toHaveLength(1);
   });
 
+  const update = (body) =>
+    request(app)
+      .put('/api/update/4')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'ניר', email: 'nir@example.com', building: 'הנדסה', office: '250', inventorySerial: 'INV-4', ...body });
+
+  it('PUT /api/update/:id keeps a moved item with its employee and releases the old office points', async () => {
+    routeSql([
+      [SQL.formsById, { rows: [laptop] }],
+      [SQL.directPoints, { rows: [linkedPoint] }],
+      [SQL.employeePoints, { rows: [employeePoint] }],
+      [SQL.updateForms, echoUpdate(laptop)],
+    ]);
+
+    const res = await update({ office: '210' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.row).toMatchObject({ status: 'active', name: 'ניר', office: '210' });
+    // The old office's points keep their port and say a computer used to be there.
+    expect(callsOf(SQL.clearPoint).map(([, params]) => params)).toEqual([
+      ['היה מחובר: מחשב', 10],
+      ['ליד החלון · היה מחובר: מחשב', 11],
+    ]);
+    // Only the employee's equipment other than the moved item counts as "still there".
+    expect(callsOf(SQL.stillHere)[0][1]).toEqual(['ניר', 'nir@example.com', 'הנדסה', '250', [4]]);
+    expect(res.body.message).toContain('2 נקודות בקיר שוחררו');
+  });
+
+  it('PUT /api/update/:id keeps the employee points of the old office while they still have equipment there', async () => {
+    routeSql([
+      [SQL.formsById, { rows: [laptop] }],
+      [SQL.stillHere, { rows: [{ '?column?': 1 }] }],
+      [SQL.updateForms, echoUpdate(laptop)],
+    ]);
+
+    await update({ building: 'מנהלה' });
+
+    expect(callsOf(SQL.directPoints)).toHaveLength(1);
+    expect(callsOf(SQL.employeePoints)).toHaveLength(0);
+  });
+
+  it('PUT /api/update/:id does not touch wall points when the location is unchanged', async () => {
+    routeSql([
+      [SQL.formsById, { rows: [laptop] }],
+      [SQL.updateForms, echoUpdate(laptop)],
+    ]);
+
+    const res = await update({ office: ' 250 ', inventorySerial: 'INV-NEW' });
+
+    expect(res.status).toBe(200);
+    expect(callsOf(SQL.directPoints)).toHaveLength(0);
+  });
+
   it('PUT /api/update/:id refuses to edit an available item', async () => {
     routeSql([[SQL.formsById, { rows: [{ ...laptop, status: 'available' }] }]]);
     const res = await request(app)

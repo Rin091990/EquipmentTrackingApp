@@ -310,11 +310,22 @@ router.put('/update/:id', requireAuth, requireAdmin, async (req, res) => {
     }
 
     const { row, released } = await withTransaction(async (db) => {
-      // Scrapped equipment is no longer on the network.
+      // Scrapped equipment is no longer on the network. Equipment that moved to another
+      // building / office stays with its employee, but the wall points of the office it left
+      // keep their port with a note ("היה מחובר: מחשב"); the new office's point is linked later.
       const scrapped = currentRow.status !== 'scrapped' && status === 'scrapped';
-      const releasedPoints = scrapped
-        ? await releaseEquipmentPoints(db, [currentRow], { changedBy: changedBy(req) })
-        : [];
+      const moved =
+        currentRow.status !== 'scrapped' &&
+        (String(currentRow.building ?? '').trim() !== String(building).trim() ||
+          String(currentRow.office ?? '').trim() !== String(office).trim());
+      const releasedPoints =
+        scrapped || moved
+          ? await releaseEquipmentPoints(db, [currentRow], {
+              changedBy: changedBy(req),
+              // The employee left the old office if nothing else of theirs remains there.
+              employeeLeft: moved,
+            })
+          : [];
 
       const result = await db.query(
         `UPDATE forms
