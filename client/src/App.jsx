@@ -8,6 +8,7 @@ import BuildingsPage from './components/BuildingsPage';
 import BuildingDetailsPage from './components/BuildingDetailsPage';
 import OfficeDetailsPage from './components/OfficeDetailsPage';
 import ItemHistoryPage from './components/ItemHistoryPage';
+import NetworkDashboardPage from './components/NetworkDashboardPage';
 import EquipmentWorkspacePage from './components/EquipmentWorkspacePage';
 import { buildBuildingDevices, employeeKey } from './networkDevices';
 
@@ -564,6 +565,14 @@ function App() {
 
   const closeNotification = () => setNotification(null);
   const clearNetworkFocus = useCallback(() => setNetworkFocus(null), []);
+
+  // Opens a building page, optionally at a switch / port (from search or the dashboard).
+  const openNetworkTarget = (target) => {
+    setBuildingSearchTerm('');
+    setNetworkFocus(target.switchId ? target : null);
+    setSelectedBuilding(target.building);
+    setSelectedSection('buildingDetails');
+  };
   const cancelDeleteCandidate = () => setDeleteCandidateId(null);
 
   const detailsPanelProps = {
@@ -627,12 +636,7 @@ function App() {
           setSelectedSection('buildingDetails');
         }}
         api={api}
-        onSelectNetworkResult={(target) => {
-          setBuildingSearchTerm('');
-          setNetworkFocus(target);
-          setSelectedBuilding(target.building);
-          setSelectedSection('buildingDetails');
-        }}
+        onSelectNetworkResult={openNetworkTarget}
       />
     );
   }
@@ -694,6 +698,18 @@ function App() {
         accessoryForm={accessoryForm}
         onAccessoryChange={handleAccessoryChange}
         onAccessorySubmit={handleAccessorySubmit}
+      />
+    );
+  }
+
+  if (selectedSection === 'networkDashboard') {
+    return (
+      <NetworkDashboardPage
+        {...sharedDialogProps}
+        onBack={() => setSelectedSection('')}
+        onLogout={handleLogout}
+        api={api}
+        onOpen={openNetworkTarget}
       />
     );
   }

@@ -36,6 +36,9 @@ function MenuPage({
         <button type="button" className="section-button" onClick={() => onSelectSection('buildings')}>
           מבנים
         </button>
+        <button type="button" className="section-button" onClick={() => onSelectSection('networkDashboard')}>
+          רשת
+        </button>
         <button type="button" className="section-button" onClick={() => onSelectSection('general')}>
           כללי
         </button>

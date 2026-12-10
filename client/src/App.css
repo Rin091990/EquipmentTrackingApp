@@ -232,7 +232,7 @@ textarea:focus-visible,
 
 .section-menu {
   display: grid;
-  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 20px;
   max-width: 960px;
   margin: 52px auto 0;
@@ -1871,4 +1871,133 @@ table tbody tr:hover {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+
+/* ---------- Network dashboard ---------- */
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.stat-tile {
+  display: grid;
+  gap: 4px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--brand-cyan);
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+}
+
+.stat-tile-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.stat-tile-value {
+  color: var(--text);
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.stat-tile-detail {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stat-tile-good {
+  border-inline-start-color: #1f7a42;
+}
+
+.stat-tile-warning {
+  border-inline-start-color: #b54708;
+}
+
+.stat-tile-serious {
+  border-inline-start-color: #b42318;
+}
+
+.usage-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  width: 100%;
+}
+
+.usage-meter-track {
+  flex: 1 1 120px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8eef5;
+}
+
+.usage-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-cyan);
+}
+
+.usage-meter-near-full .usage-meter-fill {
+  background: #dc6803;
+}
+
+.usage-meter-text {
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.usage-meter-flag {
+  color: #b54708;
+  font-weight: 700;
+}
+
+.dashboard-table .dashboard-usage-column {
+  width: 38%;
+}
+
+.dashboard-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--brand-blue);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dashboard-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.dashboard-columns .table-section {
+  margin-top: 0;
+}
+
+.dashboard-columns h2 {
+  margin-top: 0;
+}
+
+.dashboard-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-issue-badge {
+  background: #fdecea;
+  color: #b42318;
 }
