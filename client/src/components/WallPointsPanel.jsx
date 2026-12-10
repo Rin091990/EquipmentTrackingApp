@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import StatusMessage from './StatusMessage';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
+import WallPointsImportDialog from './WallPointsImportDialog';
 import {
   accessoryDeviceKey,
   employeeKey,
@@ -164,6 +165,8 @@ function WallPointsPanel({
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [portFilter, setPortFilter] = useState(initialPortFilter);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const closeImport = useCallback(() => setShowImport(false), []);
   const pointLabelInputRef = useRef(null);
 
   const switchId = networkSwitch.id;
@@ -310,6 +313,13 @@ function WallPointsPanel({
     ? points.filter((point) => point.port_number === activePortFilter)
     : points;
 
+  const handleImported = (importedPoints, message) => {
+    updatePoints(() => [...importedPoints]);
+    setShowImport(false);
+    setPortFilter(null);
+    onNotify(message || 'הייבוא הסתיים בהצלחה', 'success');
+  };
+
   const handlePortClick = (port) => {
     if (usedPorts.has(port)) {
       setPortFilter((current) => (current === port ? null : port));
@@ -335,6 +345,16 @@ function WallPointsPanel({
         onCancel={() => setDeleteCandidate(null)}
         onConfirm={confirmDelete}
       />
+      {isAdmin && (
+        <WallPointsImportDialog
+          api={api}
+          networkSwitch={networkSwitch}
+          open={showImport}
+          onClose={closeImport}
+          onImported={handleImported}
+          onRequestError={onRequestError}
+        />
+      )}
 
       <div className="wall-points-header">
         <div>
@@ -355,6 +375,11 @@ function WallPointsPanel({
           >
             ייצוא ל-Excel
           </button>
+          {isAdmin && (
+            <button type="button" className="btn btn-secondary" onClick={() => setShowImport(true)}>
+              ייבוא מ-Excel
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-secondary"
