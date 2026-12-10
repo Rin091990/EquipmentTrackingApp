@@ -9,6 +9,7 @@ const {
   POINT_FIELDS,
 } = require('../networkHistory');
 const { buildNetworkWorkbook } = require('../networkExport');
+const { SWITCH_USAGE_SQL, ISSUES_SQL, buildDashboard } = require('../networkDashboard');
 const { parseImportFile, planImport } = require('../wallPointsImport');
 
 const router = express.Router();
@@ -822,6 +823,20 @@ router.get('/network-history', requireAuth, async (req, res) => {
       [building, switchId, wallPointId]
     );
     res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------- Dashboard ----------
+
+router.get('/network-dashboard', requireAuth, async (req, res) => {
+  try {
+    const [switchesResult, issuesResult] = await Promise.all([
+      client.query(SWITCH_USAGE_SQL),
+      client.query(ISSUES_SQL),
+    ]);
+    res.json(buildDashboard(switchesResult.rows, issuesResult.rows));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
