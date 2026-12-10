@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import StatusBadge from './StatusBadge';
 import NetworkPointDialog from './NetworkPointDialog';
+import ReturnEquipmentDialog from './ReturnEquipmentDialog';
+import AssignEquipmentDialog from './AssignEquipmentDialog';
+import DeleteConfirmDialog from './DeleteConfirmDialog';
+import { normalizeEquipmentStatus } from '../constants';
+
+const clean = (value) => String(value ?? '').trim();
+const sameEmployee = (a, b) => clean(a.name) === clean(b.name) && clean(a.email) === clean(b.email);
 
 // Words in a wall point's notes that tie it to an equipment category.
 const categoryNoteWords = {
@@ -72,8 +79,14 @@ function DetailsPanel({
   onOpenHistory,
   onExportEmployee,
   api,
+  allRows = [],
+  onEquipmentChanged,
+  onRequestError,
 }) {
   const [networkPoints, setNetworkPoints] = useState(null);
+  const [lifecycleDialog, setLifecycleDialog] = useState(null); // 'return' | 'assign' | 'scrap'
+  const [busy, setBusy] = useState(false);
+  const closeLifecycleDialog = useCallback(() => setLifecycleDialog(null), []);
   const [openPoint, setOpenPoint] = useState(null);
   const closePointDialog = useCallback(() => setOpenPoint(null), []);
   const rowId = detailsRow?.id;
@@ -99,7 +112,59 @@ function DetailsPanel({
     // Refetch when the fields the link depends on are edited.
   }, [api, rowId, detailsRow?.name, detailsRow?.email, detailsRow?.building, detailsRow?.office]);
 
+  // Employees with active equipment, for the assign form (latest location per employee).
+  const knownEmployees = useMemo(() => {
+    const employees = new Map();
+    allRows
+      .filter((row) => normalizeEquipmentStatus(row.status) === 'active' && clean(row.name))
+      .forEach((row) => {
+        const key = `${clean(row.name)}|${clean(row.email)}`;
+        if (!employees.has(key)) {
+          employees.set(key, {
+            name: clean(row.name),
+            email: clean(row.email),
+            building: clean(row.building),
+            office: clean(row.office),
+          });
+        }
+      });
+    return [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  }, [allRows]);
+
   if (!detailsRow) return null;
+
+  const status = normalizeEquipmentStatus(detailsRow.status);
+  const employeeItems =
+    status === 'active'
+      ? allRows.filter(
+          (row) => normalizeEquipmentStatus(row.status) === 'active' && sameEmployee(row, detailsRow)
+        )
+      : [];
+
+  const runLifecycleAction = async (request, prefix) => {
+    try {
+      setBusy(true);
+      const response = await request();
+      setLifecycleDialog(null);
+      await onEquipmentChanged(response.data.message, response.data.row || null);
+    } catch (err) {
+      onRequestError(err, prefix);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const returnEquipment = (ids) =>
+    runLifecycleAction(() => api.post('/equipment/return', { ids }), 'שגיאה בהחזרת ציוד');
+
+  const assignEquipment = (form) =>
+    runLifecycleAction(
+      () => api.post(`/equipment/${detailsRow.id}/assign`, form),
+      'שגיאה בשיוך הציוד'
+    );
+
+  const scrapEquipment = () =>
+    runLifecycleAction(() => api.post(`/equipment/${detailsRow.id}/scrap`), 'שגיאה בגריטה');
 
   const isDetailsEditing = editingId === detailsRow.id;
   const detailItems = [
@@ -119,10 +184,38 @@ function DetailsPanel({
   return (
     <aside className="details-panel" aria-label="פרטי ציוד">
       <NetworkPointDialog point={openPoint} onClose={closePointDialog} />
+      {isAdmin && (
+        <>
+          <ReturnEquipmentDialog
+            employee={lifecycleDialog === 'return' ? detailsRow : null}
+            items={employeeItems}
+            onCancel={closeLifecycleDialog}
+            onConfirm={returnEquipment}
+            busy={busy}
+          />
+          <AssignEquipmentDialog
+            item={lifecycleDialog === 'assign' ? detailsRow : null}
+            employees={knownEmployees}
+            onCancel={closeLifecycleDialog}
+            onConfirm={assignEquipment}
+            busy={busy}
+          />
+          <DeleteConfirmDialog
+            open={lifecycleDialog === 'scrap'}
+            title="סימון כגרוט"
+            description={`לסמן את ${detailsRow.manufacturer || ''} ${detailsRow.model || ''} (סיריאל ${
+              detailsRow.serial_number || '-'
+            }) כגרוט?`}
+            confirmLabel="סמן כגרוט"
+            onCancel={closeLifecycleDialog}
+            onConfirm={scrapEquipment}
+          />
+        </>
+      )}
       <div className="details-panel-header">
         <div>
           <h3>פרטי ציוד</h3>
-          <p>{detailsRow.name || '-'}</p>
+          <p>{status === 'available' ? 'ציוד פנוי · ממתין לשיוך' : detailsRow.name || '-'}</p>
         </div>
         <button
           type="button"
@@ -214,11 +307,30 @@ function DetailsPanel({
                   ביטול
                 </button>
               </>
+            ) : status === 'available' ? (
+              <>
+                <button type="button" className="btn btn-confirm" onClick={() => setLifecycleDialog('assign')}>
+                  שיוך לעובד
+                </button>
+                <button type="button" className="btn btn-delete" onClick={() => setLifecycleDialog('scrap')}>
+                  סמן כגרוט
+                </button>
+              </>
             ) : (
               <>
                 <button type="button" className="btn btn-edit" onClick={() => onStartEdit(detailsRow)}>
                   עריכה
                 </button>
+                {status === 'active' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setLifecycleDialog('return')}
+                    title="העובד מחזיר ציוד (למשל בעזיבה). הציוד יעבור לציוד הפנוי"
+                  >
+                    החזרת ציוד
+                  </button>
+                )}
                 <button type="button" className="btn btn-delete" onClick={() => onDelete(detailsRow.id)}>
                   מחק
                 </button>
@@ -229,13 +341,15 @@ function DetailsPanel({
         <button type="button" className="btn btn-secondary" onClick={() => onOpenHistory(detailsRow)}>
           היסטוריה
         </button>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => onExportEmployee(detailsRow)}
-        >
-          טופס ציוד לעובד
-        </button>
+        {status !== 'available' && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onExportEmployee(detailsRow)}
+          >
+            טופס ציוד לעובד
+          </button>
+        )}
       </div>
     </aside>
   );
