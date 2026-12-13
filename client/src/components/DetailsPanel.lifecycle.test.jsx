@@ -113,3 +113,31 @@ it('scraps available equipment after confirmation and reports errors', async () 
   expect(post).toHaveBeenCalledWith('/equipment/7/scrap');
   expect(onRequestError).toHaveBeenCalledWith(error, 'שגיאה בגריטה');
 });
+
+it('copies a Lenovo serial and opens Lenovo warranty lookup', async () => {
+  const writeText = jest.fn().mockResolvedValue();
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+
+  await renderPanel(laptop, jest.fn());
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'SN-4' }));
+  });
+
+  expect(writeText).toHaveBeenCalledWith('SN-4');
+  expect(open).toHaveBeenCalledWith(
+    'https://pcsupport.lenovo.com/il/he/warranty-lookup#/',
+    '_blank',
+    'noopener,noreferrer'
+  );
+  expect(screen.getByText('הועתק · הדבק ב-Lenovo עם Ctrl+V')).toBeInTheDocument();
+
+  open.mockRestore();
+  delete navigator.clipboard;
+});
+
+it('shows a plain serial for other manufacturers', async () => {
+  await renderPanel(phone, jest.fn());
+  expect(screen.queryByRole('button', { name: 'SN-4' })).not.toBeInTheDocument();
+  expect(screen.getByText('SN-4')).toBeInTheDocument();
+});

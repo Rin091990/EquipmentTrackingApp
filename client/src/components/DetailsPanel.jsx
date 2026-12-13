@@ -67,6 +67,65 @@ function NetworkPointTiles({ points, onOpen }) {
   ));
 }
 
+export const LENOVO_SERIAL_LOOKUP_URL = 'https://pcsupport.lenovo.com/il/he/warranty-lookup#/';
+
+export const isLenovo = (manufacturer) => /lenovo/i.test(String(manufacturer || ''));
+
+// Copies text without waiting: navigator.clipboard where available (secure context), else
+// the older execCommand route (the app is also opened over plain http on the network).
+const copyText = (text) => {
+  if (navigator.clipboard?.writeText) {
+    return navigator.clipboard.writeText(text).then(() => true, () => false);
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch (err) {
+    copied = false;
+  }
+  area.remove();
+  return Promise.resolve(copied);
+};
+
+// A Lenovo serial: copies it and opens Lenovo's warranty lookup in a new tab, where it is
+// pasted with Ctrl+V. (A page on another site cannot be filled in from here.)
+function LenovoSerialButton({ serial }) {
+  const [copied, setCopied] = useState(null);
+
+  const handleClick = () => {
+    // Copy first, while this page still has focus; open the tab in the same click so it is
+    // not treated as a pop-up.
+    const copying = copyText(serial);
+    window.open(LENOVO_SERIAL_LOOKUP_URL, '_blank', 'noopener,noreferrer');
+    copying.then(setCopied);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className="network-point-button"
+        onClick={handleClick}
+        title="העתקת הסיריאל ופתיחת בדיקת האחריות של Lenovo"
+      >
+        {serial}
+      </button>
+      <span className="serial-lookup-hint" role="status">
+        {copied === true && 'הועתק · הדבק ב-Lenovo עם Ctrl+V'}
+        {copied === false && 'לא הועתק · העתק ידנית'}
+        {copied === null && '↗ בדיקת אחריות ב-Lenovo'}
+      </span>
+    </>
+  );
+}
+
 function WarrantyText({ warrantyUntil }) {
   const state = warrantyState(warrantyUntil);
   if (state.tone === 'none') return '-';
@@ -195,7 +254,13 @@ function DetailsPanel({
     ['דגם', detailsRow.model],
     ['צבע', detailsRow.color],
     ['אחסון', detailsRow.storage],
-    ['סיריאל', detailsRow.serial_number],
+    isLenovo(detailsRow.manufacturer) && clean(detailsRow.serial_number)
+      ? [
+          'סיריאל',
+          <LenovoSerialButton serial={clean(detailsRow.serial_number)} />,
+          'details-item-clickable details-item-wide',
+        ]
+      : ['סיריאל', detailsRow.serial_number],
     ['אינוונטר', detailsRow.category === 'computer' ? detailsRow.inventory_serial : '-'],
     ['תאריך', detailsRow.created_at ? new Date(detailsRow.created_at).toLocaleDateString('he-IL') : '-'],
     [

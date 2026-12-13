@@ -840,6 +840,15 @@ textarea:focus-visible,
   outline: 3px solid var(--focus-ring);
 }
 
+.serial-lookup-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted, #64748b);
+  font-size: 0.72rem;
+  font-weight: 500;
+  white-space: normal;
+}
+
 .network-dialog {
   width: min(100%, 440px);
   max-height: calc(100vh - 40px);
