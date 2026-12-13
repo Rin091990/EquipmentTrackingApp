@@ -118,7 +118,31 @@ describe('POST /api/submit', () => {
       validComputer.serialNumber,
       validComputer.inventorySerial,
       'active',
+      null,
+      null,
+      null,
     ]);
+  });
+
+  it('stores purchase details and refuses invalid ones', async () => {
+    const token = await loginAs(app, 'admin');
+    const send = (extra) =>
+      request(app)
+        .post('/api/submit')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ ...validComputer, ...extra });
+
+    const ok = await send({ purchaseDate: '15/01/2024', warrantyUntil: '2027-01-14', supplier: ' Bynet ' });
+    expect(ok.status).toBe(201);
+    const [, params] = __mockQuery.mock.calls.find(([sql]) => sql.includes('INSERT INTO forms'));
+    expect(params.slice(-3)).toEqual(['2024-01-15', '2027-01-14', 'Bynet']);
+
+    __mockQuery.mockClear();
+    const bad = await send({ purchaseDate: '2025-02-30' });
+    expect(bad.status).toBe(400);
+    const reversed = await send({ purchaseDate: '2025-01-01', warrantyUntil: '2024-01-01' });
+    expect(reversed.body.error).toBe('תאריך סיום האחריות מוקדם מתאריך הרכישה');
+    expect(__mockQuery.mock.calls.some(([sql]) => sql.includes('INSERT INTO forms'))).toBe(false);
   });
 
   it('inserts a valid phone with no inventory serial', async () => {

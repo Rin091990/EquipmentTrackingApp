@@ -16,6 +16,7 @@ import OfficeDetailsPage from './components/OfficeDetailsPage';
 import ItemHistoryPage from './components/ItemHistoryPage';
 import NetworkDashboardPage from './components/NetworkDashboardPage';
 import InventoryPage from './components/InventoryPage';
+import EquipmentAlertsPage from './components/EquipmentAlertsPage';
 import EquipmentWorkspacePage from './components/EquipmentWorkspacePage';
 import { buildBuildingDevices, employeeKey } from './networkDevices';
 
@@ -57,6 +58,9 @@ function App() {
   const [selectedActionId, setSelectedActionId] = useState(null);
   const [selectedRowIds, setSelectedRowIds] = useState([]);
   const [detailsRow, setDetailsRow] = useState(null);
+  // An item to open in the equipment list once it is shown (from the alerts page).
+  const [pendingDetailsId, setPendingDetailsId] = useState(null);
+  const [alertCount, setAlertCount] = useState(0);
   const [notification, setNotification] = useState(null);
   const [deleteCandidateId, setDeleteCandidateId] = useState(null);
 
@@ -99,6 +103,15 @@ function App() {
           if (buildingCompare !== 0) return buildingCompare;
 
           return String(a.name || '').localeCompare(String(b.name || ''), 'he');
+        });
+      }
+
+      if (sortMode === 'purchase') {
+        // Newest purchase first (e.g. to assign the newest available equipment first);
+        // items without a purchase date last.
+        return sortedRows.sort((a, b) => {
+          if (!a.purchase_date !== !b.purchase_date) return a.purchase_date ? -1 : 1;
+          return String(b.purchase_date || '').localeCompare(String(a.purchase_date || ''));
         });
       }
 
@@ -284,7 +297,8 @@ function App() {
         selectedSection === 'buildingDetails' ||
         selectedSection === 'officeDetails' ||
         selectedSection === 'itemHistory' ||
-        selectedSection === 'inventory')
+        selectedSection === 'inventory' ||
+        selectedSection === 'equipmentAlerts')
     ) {
       fetchData();
       if (selectedSection === 'officeDetails' || selectedSection === 'buildingDetails') {
@@ -296,6 +310,41 @@ function App() {
   useEffect(() => {
     setDetailsRow(null);
   }, [selectedSection, selectedBuilding, selectedOffice]);
+
+  // Runs after the reset above, so the item opened from the alerts page stays open.
+  useEffect(() => {
+    if (!pendingDetailsId || selectedSection !== 'general') return;
+    const row = data.find((item) => item.id === pendingDetailsId);
+    if (row) {
+      setDetailsRow(row);
+      setPendingDetailsId(null);
+    }
+  }, [data, pendingDetailsId, selectedSection]);
+
+  // Number of warranty / age alerts, shown on the menu.
+  useEffect(() => {
+    if (!auth?.token || selectedSection !== '') return undefined;
+    let cancelled = false;
+    api
+      .get('/equipment-alerts')
+      .then((response) => {
+        const counts = response.data?.counts || {};
+        if (!cancelled) {
+          setAlertCount((counts.warrantyExpiring || 0) + (counts.warrantyExpired || 0) + (counts.aging || 0));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [api, auth?.token, selectedSection]);
+
+  const openEquipmentDetails = (item) => {
+    setStatusFilter(normalizeEquipmentStatus(item.status));
+    setSearchTerm('');
+    setPendingDetailsId(item.id);
+    setSelectedSection('general');
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -643,6 +692,7 @@ function App() {
         role={isAdmin ? 'admin' : 'viewer'}
         onLogout={handleLogout}
         onSelectSection={setSelectedSection}
+        alertCount={alertCount}
       />
     );
   }
@@ -738,6 +788,21 @@ function App() {
         onOpen={openNetworkTarget}
         isAdmin={isAdmin}
         onNotify={showNotification}
+      />
+    );
+  }
+
+  if (selectedSection === 'equipmentAlerts') {
+    return (
+      <EquipmentAlertsPage
+        {...sharedDialogProps}
+        onBack={() => setSelectedSection('')}
+        onLogout={handleLogout}
+        api={api}
+        isAdmin={isAdmin}
+        onNotify={showNotification}
+        onOpenItem={openEquipmentDetails}
+        onEquipmentChanged={fetchData}
       />
     );
   }

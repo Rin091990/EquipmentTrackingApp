@@ -1,3 +1,5 @@
+import { formatIsoDate } from '../purchaseFormat';
+
 function isInteractiveTarget(target) {
   return Boolean(target.closest('button, input, select, a, textarea, label'));
 }
@@ -40,6 +42,7 @@ function EquipmentTable({
             <th scope="col">{renderSortableHeader('מבנה', 'building')}</th>
             <th scope="col">משרד</th>
             <th scope="col">תאריך</th>
+            <th scope="col">{renderSortableHeader('רכישה', 'purchase')}</th>
             <th scope="col" className="details-action-column">פרטים</th>
           </tr>
         </thead>
@@ -82,6 +85,7 @@ function EquipmentTable({
                 )}
               </td>
               <td>{new Date(row.created_at).toLocaleDateString('he-IL')}</td>
+              <td>{formatIsoDate(row.purchase_date) || '-'}</td>
               <td className="details-action-cell">
                 <button
                   type="button"

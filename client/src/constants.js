@@ -13,6 +13,9 @@ export const emptyForm = {
   storage: '512GB',
   serialNumber: '',
   inventorySerial: '',
+  purchaseDate: '',
+  warrantyUntil: '',
+  supplier: '',
 };
 
 export const emptyAccessoryForm = {

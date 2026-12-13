@@ -12,6 +12,7 @@ function MenuPage({
   role,
   onLogout,
   onSelectSection,
+  alertCount = 0,
 }) {
   return (
     <div className="app-container">
@@ -41,6 +42,19 @@ function MenuPage({
         </button>
         <button type="button" className="section-button" onClick={() => onSelectSection('inventory')}>
           ספירת מלאי
+        </button>
+        <button
+          type="button"
+          className="section-button"
+          onClick={() => onSelectSection('equipmentAlerts')}
+          aria-label={alertCount > 0 ? `אחריות וגיל ציוד, ${alertCount} התראות` : undefined}
+        >
+          אחריות וגיל ציוד
+          {alertCount > 0 && (
+            <span className="section-button-badge" aria-hidden="true">
+              {alertCount}
+            </span>
+          )}
         </button>
         <button type="button" className="section-button" onClick={() => onSelectSection('general')}>
           כללי

@@ -5,6 +5,7 @@ const { requireAuth, requireAdmin } = require('../auth');
 const { withTransaction } = require('../networkHistory');
 const { recordItemHistory } = require('../itemHistory');
 const { releaseEquipmentPoints } = require('../equipmentRelease');
+const { readPurchaseInput } = require('../purchaseInfo');
 
 const router = express.Router();
 
@@ -32,6 +33,8 @@ const normalizeImportedStatus = (value) => {
   return 'active';
 };
 
+const purchaseValues = (values) => [values.purchase_date, values.warranty_until, values.supplier];
+
 const buildImportedRecord = (row) => {
   const category = normalizeImportedCategory(getExcelValue(row, ['קטגוריה', 'category']));
 
@@ -48,6 +51,9 @@ const buildImportedRecord = (row) => {
     serialNumber: getExcelValue(row, ['סיריאל', 'serial', 'serial_number']),
     inventorySerial: getExcelValue(row, ['אינוונטר', 'inventory', 'inventory_serial']),
     status: normalizeImportedStatus(getExcelValue(row, ['סטטוס', 'status'])),
+    purchaseDate: row['תאריך רכישה'] ?? row.purchase_date ?? '',
+    warrantyUntil: row['אחריות עד'] ?? row.warranty_until ?? '',
+    supplier: getExcelValue(row, ['ספק', 'supplier']),
   };
 };
 
@@ -74,7 +80,7 @@ const validateImportedRecord = (record) => {
     return 'חסר אינוונטר למחשב';
   }
 
-  return '';
+  return readPurchaseInput(record).error || '';
 };
 
 router.post(
@@ -128,8 +134,9 @@ router.post(
 
         const result = await txClient.query(
           `INSERT INTO forms
-            (name, email, building, office, category, manufacturer, model, color, storage, serial_number, inventory_serial, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            (name, email, building, office, category, manufacturer, model, color, storage, serial_number, inventory_serial, status,
+             purchase_date, warranty_until, supplier)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
            RETURNING *`,
           [
             record.name,
@@ -144,6 +151,7 @@ router.post(
             record.serialNumber,
             record.category === 'computer' ? record.inventorySerial : null,
             record.status,
+            ...purchaseValues(readPurchaseInput(record).values),
           ]
         );
 
@@ -221,10 +229,14 @@ router.post('/submit', requireAuth, requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'חסר אינוונטר למחשב!' });
     }
 
+    const purchase = readPurchaseInput(req.body);
+    if (purchase.error) return res.status(400).json({ error: purchase.error });
+
     await client.query(
       `INSERT INTO forms
-        (name, email, building, office, category, manufacturer, model, color, storage, serial_number, inventory_serial, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        (name, email, building, office, category, manufacturer, model, color, storage, serial_number, inventory_serial, status,
+         purchase_date, warranty_until, supplier)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
       [
         name,
         email,
@@ -238,6 +250,7 @@ router.post('/submit', requireAuth, requireAdmin, async (req, res) => {
         serialNumber,
         category === 'computer' ? inventorySerial : null,
         status,
+        ...purchaseValues(purchase.values),
       ]
     );
     res.status(201).json({ message: '✅ נשמר בהצלחה!' });

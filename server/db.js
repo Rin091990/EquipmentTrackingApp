@@ -1,6 +1,11 @@
 require('./config');
 
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// DATE columns (purchase_date, warranty_until) stay 'YYYY-MM-DD' strings. Parsing them into
+// a JS Date at local midnight would shift the day when sent as JSON.
+const DATE_OID = 1082;
+types?.setTypeParser(DATE_OID, (value) => value);
 
 // התחבר ל-Neon
 const client = new Pool({
