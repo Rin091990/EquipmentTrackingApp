@@ -114,7 +114,7 @@ it('scraps available equipment after confirmation and reports errors', async () 
   expect(onRequestError).toHaveBeenCalledWith(error, 'שגיאה בגריטה');
 });
 
-it('copies a Lenovo serial and opens Lenovo warranty lookup', async () => {
+it('copies a Lenovo serial, explains it, and opens Lenovo after the dialog is closed', async () => {
   const writeText = jest.fn().mockResolvedValue();
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   const open = jest.spyOn(window, 'open').mockImplementation(() => null);
@@ -125,17 +125,14 @@ it('copies a Lenovo serial and opens Lenovo warranty lookup', async () => {
   });
 
   expect(writeText).toHaveBeenCalledWith('SN-4');
-  expect(open).toHaveBeenCalledWith(
-    'https://pcsupport.lenovo.com/il/he/warranty-lookup#/',
-    '_blank',
-    'noopener,noreferrer'
-  );
-  const notice = screen.getByRole('status', { name: 'הסיריאל הועתק' });
-  expect(notice).toHaveTextContent('SN-4');
-  expect(notice).toHaveTextContent('Ctrl+V');
+  const dialog = screen.getByRole('dialog', { name: 'הסיריאל הועתק' });
+  expect(dialog).toHaveTextContent('SN-4');
+  expect(dialog).toHaveTextContent('Ctrl+V');
+  expect(open).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole('button', { name: 'סגור הסבר' }));
-  expect(screen.queryByRole('status', { name: 'הסיריאל הועתק' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'סגור ופתח את בדיקת האחריות של Lenovo' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(open).toHaveBeenCalledWith('https://pcsupport.lenovo.com/il/he/warranty-lookup#/', '_blank', 'noopener,noreferrer');
 
   open.mockRestore();
   delete navigator.clipboard;
@@ -147,7 +144,7 @@ it('shows a plain serial for other manufacturers', async () => {
   expect(screen.getByText('SN-4')).toBeInTheDocument();
 });
 
-it('explains when the serial could not be copied, and closes with Escape', async () => {
+it('explains when the serial could not be copied, and Escape also opens Lenovo', async () => {
   const writeText = jest.fn().mockRejectedValue(new Error('denied'));
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   const open = jest.spyOn(window, 'open').mockImplementation(() => null);
@@ -157,9 +154,10 @@ it('explains when the serial could not be copied, and closes with Escape', async
     fireEvent.click(screen.getByRole('button', { name: 'SN-4' }));
   });
 
-  expect(screen.getByRole('status', { name: 'הסיריאל לא הועתק' })).toHaveTextContent('SN-4');
+  expect(screen.getByRole('dialog', { name: 'הסיריאל לא הועתק' })).toHaveTextContent('SN-4');
   fireEvent.keyDown(document, { key: 'Escape' });
-  expect(screen.queryByRole('status', { name: 'הסיריאל לא הועתק' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(open).toHaveBeenCalledTimes(1);
 
   open.mockRestore();
   delete navigator.clipboard;

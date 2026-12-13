@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import StatusBadge from './StatusBadge';
 import NetworkPointDialog from './NetworkPointDialog';
@@ -95,58 +95,89 @@ const copyText = (text) => {
   return Promise.resolve(copied);
 };
 
-// Explains what the serial button did. Rendered on document.body, so the tile's overflow
-// does not clip it; stays until closed (the user is usually in Lenovo's tab meanwhile).
-function SerialLookupNotice({ serial, copied, onClose }) {
+// Explains what the serial button did, centered over the page. Closing it (×, the button,
+// Escape or a click outside) opens Lenovo's lookup in a new tab: every one of those is a
+// user action, so the browser does not block the tab as a pop-up.
+function SerialLookupDialog({ serial, copied, onClose }) {
+  const openButtonRef = useRef(null);
+
   useEffect(() => {
+    const previousFocus = document.activeElement;
+    openButtonRef.current?.focus();
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus?.();
+    };
   }, [onClose]);
 
+  const title = copied ? 'הסיריאל הועתק' : 'הסיריאל לא הועתק';
+
   return createPortal(
-    <div className="serial-lookup-notice" role="status" aria-labelledby="serial-lookup-notice-title">
-      <div className="serial-lookup-notice-header">
-        <h4 id="serial-lookup-notice-title">{copied ? 'הסיריאל הועתק' : 'הסיריאל לא הועתק'}</h4>
-        <button type="button" className="details-panel-close" onClick={onClose} aria-label="סגור הסבר">
-          ×
-        </button>
+    <div className="modal-overlay" role="presentation" onClick={onClose}>
+      <div
+        className="network-dialog serial-lookup-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="serial-lookup-dialog-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="network-dialog-header">
+          <h2 id="serial-lookup-dialog-title">{title}</h2>
+          <button
+            type="button"
+            className="details-panel-close"
+            onClick={onClose}
+            aria-label="סגור ופתח את בדיקת האחריות של Lenovo"
+          >
+            ×
+          </button>
+        </div>
+        {copied ? (
+          <p>
+            הסיריאל <bdi className="serial-lookup-serial">{serial}</bdi> הועתק. כשתסגור את החלונית, ייפתח
+            בכרטיסייה חדשה דף בדיקת האחריות של Lenovo. שם לוחצים על שורת החיפוש ומדביקים עם{' '}
+            <bdi dir="ltr">
+              <kbd>Ctrl</kbd>+<kbd>V</kbd>
+            </bdi>
+            .
+          </p>
+        ) : (
+          <p>
+            הדפדפן לא איפשר להעתיק את הסיריאל. כשתסגור את החלונית, ייפתח בכרטיסייה חדשה דף בדיקת
+            האחריות של Lenovo, ושם מקלידים את הסיריאל:{' '}
+            <bdi className="serial-lookup-serial">{serial}</bdi>
+          </p>
+        )}
+        <div className="serial-lookup-actions">
+          <button ref={openButtonRef} type="button" className="btn btn-primary" onClick={onClose}>
+            מעבר ל-Lenovo
+          </button>
+        </div>
       </div>
-      {copied ? (
-        <p>
-          הסיריאל <bdi className="serial-lookup-notice-serial">{serial}</bdi> הועתק, ובכרטיסייה חדשה
-          נפתח דף בדיקת האחריות של Lenovo. שם לוחצים על שורת החיפוש ומדביקים עם{' '}
-          <bdi dir="ltr">
-            <kbd>Ctrl</kbd>+<kbd>V</kbd>
-          </bdi>
-          .
-        </p>
-      ) : (
-        <p>
-          הדפדפן לא איפשר להעתיק. בכרטיסייה החדשה של Lenovo מקלידים את הסיריאל:{' '}
-          <bdi className="serial-lookup-notice-serial">{serial}</bdi>
-        </p>
-      )}
     </div>,
     document.body
   );
 }
 
-// A Lenovo serial: copies it and opens Lenovo's warranty lookup in a new tab, where it is
-// pasted with Ctrl+V. (A page on another site cannot be filled in from here.)
+// A Lenovo serial: copies it, explains what to do, and opens Lenovo's warranty lookup when
+// the explanation is closed. There it is pasted with Ctrl+V; a page on another site cannot
+// be filled in from here.
 function LenovoSerialButton({ serial }) {
   const [copied, setCopied] = useState(null);
-  const closeNotice = useCallback(() => setCopied(null), []);
 
   const handleClick = () => {
-    // Copy first, while this page still has focus; open the tab in the same click so it is
-    // not treated as a pop-up.
-    const copying = copyText(serial);
-    window.open(LENOVO_SERIAL_LOOKUP_URL, '_blank', 'noopener,noreferrer');
-    copying.then(setCopied);
+    // Copied in the click itself, while this page has focus.
+    copyText(serial).then(setCopied);
   };
+
+  const closeAndOpen = useCallback(() => {
+    setCopied(null);
+    window.open(LENOVO_SERIAL_LOOKUP_URL, '_blank', 'noopener,noreferrer');
+  }, []);
 
   return (
     <>
@@ -154,12 +185,13 @@ function LenovoSerialButton({ serial }) {
         type="button"
         className="network-point-button"
         onClick={handleClick}
-        title="העתקת הסיריאל ופתיחת בדיקת האחריות של Lenovo"
+        aria-haspopup="dialog"
+        title="העתקת הסיריאל ובדיקת האחריות באתר של Lenovo"
       >
         {serial}
       </button>
       <span className="serial-lookup-hint">↗ בדיקת אחריות ב-Lenovo</span>
-      {copied !== null && <SerialLookupNotice serial={serial} copied={copied} onClose={closeNotice} />}
+      {copied !== null && <SerialLookupDialog serial={serial} copied={copied} onClose={closeAndOpen} />}
     </>
   );
 }
