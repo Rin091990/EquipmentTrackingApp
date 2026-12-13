@@ -16,6 +16,7 @@ const DEVICE_WORDS = {
 const deviceWord = (category) => DEVICE_WORDS[category] || category || 'ציוד';
 
 const NOTE_PREFIX = 'היה מחובר: ';
+const NOTE_SEPARATOR = ' · ';
 
 const appendNote = (notes, words) => {
   const unique = [...new Set(words)];
@@ -24,7 +25,16 @@ const appendNote = (notes, words) => {
   // A note that only named the device ("מחשב") is replaced rather than repeated.
   if (!current || unique.includes(current)) return note;
   if (current.includes(note)) return current;
-  return `${current} · ${note}`;
+  return `${current}${NOTE_SEPARATOR}${note}`;
+};
+
+// Removes the "היה מחובר: ..." part of a note, keeping anything else the user wrote.
+const stripReleaseNote = (notes) => {
+  const kept = String(notes || '')
+    .split(NOTE_SEPARATOR)
+    .map((part) => part.trim())
+    .filter((part) => part && !part.startsWith(NOTE_PREFIX));
+  return kept.length > 0 ? kept.join(NOTE_SEPARATOR) : null;
 };
 
 const POINT_WITH_SWITCH = `
@@ -127,4 +137,10 @@ const releaseEquipmentPoints = async (db, items, { changedBy, employeeLeft = fal
   return released;
 };
 
-module.exports = { releaseEquipmentPoints, appendNote, deviceWord, NOTE_PREFIX };
+module.exports = {
+  releaseEquipmentPoints,
+  appendNote,
+  stripReleaseNote,
+  deviceWord,
+  NOTE_PREFIX,
+};
