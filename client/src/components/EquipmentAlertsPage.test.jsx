@@ -74,10 +74,13 @@ it('reloads with other limits', async () => {
 
 it('previews and applies a purchase dates import', async () => {
   const preview = {
-    summary: { update: 1, unchanged: 0, not_found: 1, invalid: 0, duplicate: 0 },
+    summary: { update: 1, unchanged: 0, merged: 1, not_found: 1, invalid: 0, empty: 0 },
+    dateOrder: 'mdy',
+    dateOrderSource: 'file',
     items: [
       { rowNumber: 2, key: 'SN-4', action: 'update', title: 'מחשב Lenovo E14', employee: 'ישראל', changes: [{ field: 'purchase_date', label: 'תאריך רכישה', old: null, new: '2024-01-15' }] },
       { rowNumber: 3, key: 'SN-404', action: 'not_found', error: 'לא נמצא ציוד' },
+      { rowNumber: 4, key: 'SN-4', action: 'merged', note: 'אוחד עם שורה 2' },
     ],
   };
   const post = jest
@@ -95,6 +98,9 @@ it('previews and applies a purchase dates import', async () => {
 
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('1 ידולגו')).toBeInTheDocument();
+  expect(within(dialog).getByText('1 שורות אוחדו')).toBeInTheDocument();
+  expect(within(dialog).getByText('אוחד עם שורה 2')).toBeInTheDocument();
+  expect(within(dialog).getByText('התאריכים נקראו כחודש/יום/שנה (זוהה מהקובץ).')).toBeInTheDocument();
   expect(within(dialog).getByText('תאריך רכישה: - ← 15/01/2024')).toBeInTheDocument();
 
   await act(async () => {
@@ -104,6 +110,46 @@ it('previews and applies a purchase dates import', async () => {
   expect(post).toHaveBeenLastCalledWith('/equipment/purchase-import', expect.any(ArrayBuffer), expect.objectContaining({ params: { apply: 1 } }));
   expect(onNotify).toHaveBeenCalledWith('עודכנו פרטי רכישה ל-1 פריטים', 'success');
   expect(onEquipmentChanged).toHaveBeenCalled();
+});
+
+it('downloads the Lenovo list and re-reads the file with another date order', async () => {
+  const preview = {
+    summary: { update: 1, unchanged: 0, merged: 0, not_found: 0, invalid: 0, empty: 0 },
+    dateOrder: 'dmy',
+    dateOrderSource: 'default',
+    items: [{ rowNumber: 2, key: 'PF1', action: 'update', title: 'מחשב', changes: [] }],
+  };
+  const post = jest.fn().mockResolvedValue({ data: preview });
+  const { api } = await renderPage({ post });
+  window.URL.createObjectURL = jest.fn(() => 'blob:x');
+  window.URL.revokeObjectURL = jest.fn();
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+  fireEvent.click(screen.getByRole('button', { name: 'ייבוא תאריכים מ-Excel' }));
+  const dialog = screen.getByRole('dialog');
+  api.get.mockResolvedValueOnce({ data: new Blob(['x']) });
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole('button', { name: 'הורדת רשימת מחשבי Lenovo לבדיקה' }));
+  });
+  expect(api.get).toHaveBeenLastCalledWith('/equipment/warranty-lookup-export', {
+    params: { manufacturer: 'lenovo' },
+    responseType: 'blob',
+  });
+  expect(click).toHaveBeenCalled();
+  expect(within(dialog).getByRole('link', { name: 'בדיקת האחריות של Lenovo' })).toHaveAttribute('target', '_blank');
+
+  const file = new File(['x'], 'lenovo.xlsx');
+  file.arrayBuffer = () => Promise.resolve(new ArrayBuffer(1));
+  await act(async () => {
+    fireEvent.change(within(dialog).getByLabelText('בחר קובץ Excel עם תאריכי רכישה'), { target: { files: [file] } });
+  });
+  expect(within(dialog).getByText(/אי אפשר לזהות מהקובץ/)).toBeInTheDocument();
+
+  await act(async () => {
+    fireEvent.change(within(dialog).getByLabelText('פורמט תאריכים'), { target: { value: 'mdy' } });
+  });
+  expect(post).toHaveBeenLastCalledWith('/equipment/purchase-import', expect.any(ArrayBuffer), expect.objectContaining({ params: { dateOrder: 'mdy' } }));
+  click.mockRestore();
 });
 
 it('hides the import from viewers', async () => {
