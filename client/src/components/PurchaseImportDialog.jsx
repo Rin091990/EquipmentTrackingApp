@@ -2,17 +2,41 @@ import { useEffect, useRef, useState } from 'react';
 import StatusMessage from './StatusMessage';
 import { formatIsoDate } from '../purchaseFormat';
 
+export const LENOVO_WARRANTY_LOOKUP_URL = 'https://support.lenovo.com/il/en/warranty-lookup';
+
 const actionLabels = {
   update: ['עדכון', 'history-action-update'],
   unchanged: ['ללא שינוי', 'import-action-unchanged'],
+  merged: ['אוחד', 'import-action-unchanged'],
   not_found: ['לא נמצא', 'history-action-delete'],
   invalid: ['שגיאה', 'history-action-delete'],
-  duplicate: ['כפול', 'history-action-delete'],
+  empty: ['ללא נתונים', 'history-action-delete'],
 };
 
-const SKIPPED = ['not_found', 'invalid', 'duplicate'];
+const SKIPPED = ['not_found', 'invalid', 'empty'];
+
+const DATE_ORDER_OPTIONS = [
+  ['auto', 'זיהוי אוטומטי'],
+  ['dmy', 'יום/חודש/שנה'],
+  ['mdy', 'חודש/יום/שנה (אמריקאי)'],
+];
+
+const dateOrderLabel = { dmy: 'יום/חודש/שנה', mdy: 'חודש/יום/שנה' };
 
 const errorText = (err) => err.response?.data?.error || err.message;
+
+// Error text of a request made with responseType 'blob'.
+const blobErrorText = async (err) => {
+  const data = err.response?.data;
+  if (data instanceof Blob) {
+    try {
+      return JSON.parse(await data.text()).error || err.message;
+    } catch (parseError) {
+      return err.message;
+    }
+  }
+  return errorText(err);
+};
 
 const DATE_FIELDS = ['purchase_date', 'warranty_until'];
 
@@ -22,13 +46,15 @@ const changeValue = (field, value) =>
 const changeText = (change) =>
   `${change.label}: ${changeValue(change.field, change.old)} ← ${changeValue(change.field, change.new)}`;
 
-// Fills purchase date / warranty / supplier of existing items from Excel. Two steps: preview,
-// then apply. Rows with a problem are skipped and listed; empty cells keep stored values.
+// Fills purchase date / warranty / supplier of existing items from Excel: our own file, or a
+// manufacturer's warranty report (Lenovo's bulk warranty lookup). Two steps: preview, then
+// apply. Rows with a problem are skipped and listed; empty cells keep stored values.
 function PurchaseImportDialog({ api, open, onClose, onImported, onRequestError }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [dateOrder, setDateOrder] = useState('auto');
   const closeButtonRef = useRef(null);
 
   useEffect(() => {
@@ -36,6 +62,7 @@ function PurchaseImportDialog({ api, open, onClose, onImported, onRequestError }
     setFile(null);
     setPreview(null);
     setError('');
+    setDateOrder('auto');
 
     const previousFocus = document.activeElement;
     closeButtonRef.current?.focus();
@@ -51,43 +78,66 @@ function PurchaseImportDialog({ api, open, onClose, onImported, onRequestError }
 
   if (!open) return null;
 
-  const upload = async (selected, apply) =>
+  const upload = async (selected, { apply = false, order = dateOrder } = {}) =>
     api.post('/equipment/purchase-import', await selected.arrayBuffer(), {
-      params: apply ? { apply: 1 } : undefined,
+      params: { ...(apply ? { apply: 1 } : {}), ...(order !== 'auto' ? { dateOrder: order } : {}) },
       headers: { 'Content-Type': 'application/octet-stream' },
     });
 
-  const run = async (request) => {
+  const run = async (request, toText = errorText) => {
     try {
       setBusy(true);
       setError('');
       return await request();
     } catch (err) {
       if (err.response?.status === 401) onRequestError(err, 'שגיאה');
-      else setError(errorText(err));
+      else setError(await toText(err));
       return null;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleFileChange = async (event) => {
-    const selected = event.target.files?.[0] || null;
-    event.target.value = '';
-    setFile(selected);
+  const loadPreview = async (selected, order) => {
     setPreview(null);
     if (!selected) return;
-    const response = await run(() => upload(selected, false));
+    const response = await run(() => upload(selected, { order }));
     if (response) setPreview(response.data);
   };
 
+  const handleFileChange = (event) => {
+    const selected = event.target.files?.[0] || null;
+    event.target.value = '';
+    setFile(selected);
+    loadPreview(selected, dateOrder);
+  };
+
+  const handleDateOrderChange = (event) => {
+    setDateOrder(event.target.value);
+    loadPreview(file, event.target.value);
+  };
+
   const handleApply = async () => {
-    const response = await run(() => upload(file, true));
+    const response = await run(() => upload(file, { apply: true }));
     if (response) onImported(response.data.message);
   };
 
+  const downloadLenovoList = async () => {
+    const response = await run(
+      () => api.get('/equipment/warranty-lookup-export', { params: { manufacturer: 'lenovo' }, responseType: 'blob' }),
+      blobErrorText
+    );
+    if (!response) return;
+    const url = window.URL.createObjectURL(response.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `lenovo-warranty-lookup-${new Date().toISOString().split('T')[0]}.xlsx`;
+    link.click();
+    window.URL.revokeObjectURL(url);
+  };
+
   const summary = preview?.summary;
-  const skipped = summary ? SKIPPED.reduce((sum, key) => sum + summary[key], 0) : 0;
+  const skipped = summary ? SKIPPED.reduce((sum, key) => sum + (summary[key] || 0), 0) : 0;
   const rows = preview ? preview.items.filter((item) => item.action !== 'unchanged') : [];
 
   return (
@@ -119,15 +169,63 @@ function PurchaseImportDialog({ api, open, onClose, onImported, onRequestError }
           </button>
         </div>
 
-        <input
-          type="file"
-          accept=".xlsx,.xls"
-          aria-label="בחר קובץ Excel עם תאריכי רכישה"
-          onChange={handleFileChange}
-          disabled={busy}
-        />
+        <details className="warranty-lookup-guide">
+          <summary>אחריות של מחשבי Lenovo מהאתר של Lenovo</summary>
+          <ol>
+            <li>
+              <button type="button" className="btn btn-secondary" onClick={downloadLenovoList} disabled={busy}>
+                הורדת רשימת מחשבי Lenovo לבדיקה
+              </button>
+              <span>
+                רק פריטים בלי תאריך אחריות. בגיליון הראשון יש Serial Number ו-Machine Type; אם Machine
+                Type ריק, Lenovo עשויה להחזיר תוצאה ריקה, וכדאי להשלים אותו מהמדבקה של המחשב.
+              </span>
+            </li>
+            <li>
+              <span>
+                ב
+                <a href={LENOVO_WARRANTY_LOOKUP_URL} target="_blank" rel="noreferrer noopener">
+                  בדיקת האחריות של Lenovo
+                </a>{' '}
+                בוחרים בדיקה מרוכזת (Batch), מעתיקים את הרשימה לתבנית שלהם, מעלים ומייצאים את התוצאות
+                ל-Excel.
+              </span>
+            </li>
+            <li>
+              <span>
+                מעלים כאן את קובץ התוצאות. תאריך תחילת האחריות נשמר כתאריך רכישה, ואם יש כמה שורות
+                אחריות למחשב, נשמר הסיום המאוחר ביותר.
+              </span>
+            </li>
+          </ol>
+        </details>
+
+        <div className="purchase-import-controls">
+          <input
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            aria-label="בחר קובץ Excel עם תאריכי רכישה"
+            onChange={handleFileChange}
+            disabled={busy}
+          />
+          <label htmlFor="purchase-import-date-order">
+            פורמט תאריכים
+            <select
+              id="purchase-import-date-order"
+              value={dateOrder}
+              onChange={handleDateOrderChange}
+              disabled={busy}
+            >
+              {DATE_ORDER_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         {file && <p className="import-file-name">קובץ: {file.name}</p>}
-        {busy && <StatusMessage>{preview ? 'מעדכן...' : 'בודק את הקובץ...'}</StatusMessage>}
+        {busy && <StatusMessage>{preview ? 'מעדכן...' : 'עובד...'}</StatusMessage>}
         {error && (
           <p className="import-dialog-error" role="alert">
             {error}
@@ -136,9 +234,21 @@ function PurchaseImportDialog({ api, open, onClose, onImported, onRequestError }
 
         {preview && (
           <>
+            {preview.dateOrder && (
+              <p className={`purchase-import-date-note ${preview.dateOrderSource === 'default' ? 'is-warning' : ''}`}>
+                {preview.dateOrderSource === 'file' &&
+                  `התאריכים נקראו כ${dateOrderLabel[preview.dateOrder]} (זוהה מהקובץ).`}
+                {preview.dateOrderSource === 'chosen' && `התאריכים נקראו כ${dateOrderLabel[preview.dateOrder]}.`}
+                {preview.dateOrderSource === 'default' &&
+                  'אי אפשר לזהות מהקובץ אם התאריכים הם יום/חודש או חודש/יום, ולכן הם נקראו כיום/חודש. בקובץ באנגלית (למשל מ-Lenovo) כדאי לבחור חודש/יום ולבדוק שוב.'}
+              </p>
+            )}
             <div className="import-summary" role="status">
               <span className="history-action history-action-update">{summary.update} לעדכון</span>
               <span className="history-action import-action-unchanged">{summary.unchanged} ללא שינוי</span>
+              {summary.merged > 0 && (
+                <span className="history-action import-action-unchanged">{summary.merged} שורות אוחדו</span>
+              )}
               {skipped > 0 && (
                 <span className="history-action history-action-delete">{skipped} ידולגו</span>
               )}
@@ -158,7 +268,7 @@ function PurchaseImportDialog({ api, open, onClose, onImported, onRequestError }
                   </thead>
                   <tbody>
                     {rows.map((item) => {
-                      const [label, className] = actionLabels[item.action];
+                      const [label, className] = actionLabels[item.action] || [item.action, ''];
                       return (
                         <tr
                           key={item.rowNumber}
@@ -174,11 +284,16 @@ function PurchaseImportDialog({ api, open, onClose, onImported, onRequestError }
                             <span className={`history-action ${className}`}>{label}</span>
                           </td>
                           <td className="import-details">
-                            {item.error || (
+                            {item.error || item.note || (
                               <ul className="import-change-list">
                                 {item.changes.map((change) => (
                                   <li key={change.field}>{changeText(change)}</li>
                                 ))}
+                                {item.mergedRows?.length > 0 && (
+                                  <li className="import-merged-note">
+                                    כולל שורות {item.mergedRows.join(', ')}
+                                  </li>
+                                )}
                               </ul>
                             )}
                           </td>

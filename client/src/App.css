@@ -2547,3 +2547,133 @@ table tbody tr:hover {
 .app-container > .dashboard-columns + .table-section {
   margin-top: 24px;
 }
+
+/* ---------- Manufacturer warranty lookup (import dialog) ---------- */
+
+.warranty-lookup-guide {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page-bg);
+}
+
+.warranty-lookup-guide summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.warranty-lookup-guide ol {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding-inline-start: 20px;
+  font-size: 13px;
+}
+
+.warranty-lookup-guide li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.warranty-lookup-guide .btn {
+  width: auto;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.warranty-lookup-guide a {
+  color: var(--brand-blue);
+  font-weight: 700;
+}
+
+.purchase-import-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.purchase-import-controls label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.purchase-import-controls select {
+  padding: 6px 10px;
+  border: 1px solid #cfd8e3;
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.purchase-import-date-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.purchase-import-date-note.is-warning {
+  padding: 8px 12px;
+  border-inline-start: 4px solid #b54708;
+  border-radius: 6px;
+  background: #fff6e5;
+  color: #93370d;
+}
+
+.import-merged-note {
+  color: var(--muted);
+}
+
+/* Narrow screens: each preview row becomes a small card instead of a five-column table. */
+@media (max-width: 520px) {
+  .purchase-import-table thead {
+    display: none;
+  }
+
+  .purchase-import-table,
+  .purchase-import-table tbody,
+  .purchase-import-table tr,
+  .purchase-import-table td {
+    display: block;
+    width: auto;
+  }
+
+  .purchase-import-table {
+    table-layout: auto;
+  }
+
+  .purchase-import-table tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 4px 8px;
+    height: auto;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .purchase-import-table td {
+    height: auto;
+    padding: 0;
+    border: none;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .purchase-import-table td:nth-child(1)::before {
+    content: 'שורה ';
+  }
+
+  .purchase-import-table td:nth-child(3),
+  .purchase-import-table td:nth-child(5) {
+    grid-column: 1 / -1;
+  }
+}

@@ -108,6 +108,57 @@ describe('parsePurchaseFile', () => {
   });
 });
 
+describe('manufacturer warranty reports', () => {
+  // Shaped like a manufacturer export: English headers, US dates, one row per coverage.
+  const report = (rows) =>
+    workbook([['Serial Number', 'Machine Type', 'Product', 'Start Date', 'End Date', 'Status'], ...rows]);
+
+  it('reads English headers and detects month/day dates', () => {
+    const parsed = parsePurchaseFile(
+      report([
+        ['pf2abc12', '20T6', 'ThinkPad', '03/14/2021', '03/13/2024', 'Expired'],
+        ['PF2ABC12', '20T6', 'ThinkPad', '03/14/2021', '03/13/2026', 'Active'],
+        ['PF2XYZ99', '20T6', 'ThinkPad', '', '', ''],
+      ])
+    );
+    expect(parsed.columns).toEqual(['serial', 'purchaseDate', 'warrantyUntil']);
+    expect(parsed).toMatchObject({ dateOrder: 'mdy', dateOrderSource: 'file' });
+    expect(parsed.rows[0].values).toEqual({ purchase_date: '2021-03-14', warranty_until: '2024-03-13' });
+
+    const { items, summary } = planPurchaseImport(parsed.rows, [
+      { ...laptop, serial_number: 'PF2ABC12' },
+      { ...laptop, id: 5, serial_number: 'PF2XYZ99' },
+    ]);
+    // The latest coverage end wins.
+    expect(items[0]).toMatchObject({
+      action: 'update',
+      values: { purchase_date: '2021-03-14', warranty_until: '2026-03-13' },
+      mergedRows: [3],
+    });
+    expect(items[1]).toMatchObject({ action: 'merged' });
+    expect(items[2]).toMatchObject({ action: 'empty' });
+    expect(summary).toMatchObject({ update: 1, merged: 1, empty: 1 });
+  });
+
+  it('defaults to day/month when the file cannot tell, and can be forced', () => {
+    const file = report([['A1', '', '', '01/02/2024', '01/02/2027', '']]);
+    expect(parsePurchaseFile(file)).toMatchObject({ dateOrder: 'dmy', dateOrderSource: 'default' });
+    expect(parsePurchaseFile(file).rows[0].values.purchase_date).toBe('2024-02-01');
+    const forced = parsePurchaseFile(file, { dateOrder: 'mdy' });
+    expect(forced).toMatchObject({ dateOrder: 'mdy', dateOrderSource: 'chosen' });
+    expect(forced.rows[0].values.purchase_date).toBe('2024-01-02');
+  });
+
+  it('refuses a file mixing both orders unless one is chosen', () => {
+    const file = report([
+      ['A1', '', '', '25/01/2024', '', ''],
+      ['A2', '', '', '01/25/2024', '', ''],
+    ]);
+    expect(parsePurchaseFile(file).error).toContain('יום/חודש וגם בפורמט חודש/יום');
+    expect(parsePurchaseFile(file, { dateOrder: 'dmy' }).rows[1].errors).toHaveLength(1);
+  });
+});
+
 describe('planPurchaseImport', () => {
   const equipment = [
     { ...laptop, supplier: 'Bynet' },
@@ -156,19 +207,24 @@ describe('planPurchaseImport', () => {
     expect(result[2].error).toContain('2 פריטים במערכת');
   });
 
-  it('updates only the given fields and keeps the rest', () => {
+  it('updates only the given fields, merging rows of the same item', () => {
+    // Rows 2 and 5 are the same item: the date comes from row 2, the supplier from row 5.
     expect(items[0]).toMatchObject({
       action: 'update',
       equipmentId: 4,
-      values: { purchase_date: '2024-01-15', warranty_until: null, supplier: 'Bynet' },
-      changes: [{ field: 'purchase_date', label: 'תאריך רכישה', old: null, new: '2024-01-15' }],
+      values: { purchase_date: '2024-01-15', warranty_until: null, supplier: 'Y' },
+      mergedRows: [5],
+      changes: [
+        { field: 'purchase_date', label: 'תאריך רכישה', old: null, new: '2024-01-15' },
+        { field: 'supplier', label: 'ספק', old: 'Bynet', new: 'Y' },
+      ],
     });
   });
 
   it.each([
     [1, 'unchanged', undefined],
     [2, 'not_found', 'לא נמצא ציוד'],
-    [3, 'duplicate', 'כבר מופיע בשורה 2'],
+    [3, 'merged', undefined],
     [4, 'invalid', 'מוקדם מתאריך הרכישה'],
     [5, 'invalid', 'פריטים שונים'],
     [6, 'invalid', 'חסר סיריאל'],
@@ -178,7 +234,8 @@ describe('planPurchaseImport', () => {
   });
 
   it('summarizes the actions', () => {
-    expect(summary).toEqual({ update: 1, unchanged: 1, not_found: 1, invalid: 3, duplicate: 1 });
+    expect(summary).toEqual({ update: 1, unchanged: 1, merged: 1, not_found: 1, invalid: 3, empty: 0 });
+    expect(items[3].note).toBe('אוחד עם שורה 2');
   });
 });
 
@@ -322,5 +379,68 @@ describe('POST /api/equipment/purchase-import', () => {
       .set('Content-Type', 'application/octet-stream');
     expect(empty.status).toBe(400);
     expect((await upload('', viewerToken)).status).toBe(403);
+  });
+});
+
+describe('GET /api/equipment/warranty-lookup-export', () => {
+  const download = (query = '', token = adminToken) =>
+    request(app)
+      .get(`/api/equipment/warranty-lookup-export${query}`)
+      .set('Authorization', `Bearer ${token}`)
+      .buffer(true)
+      .parse((res, callback) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => callback(null, Buffer.concat(chunks)));
+      });
+
+  it('lists serials and machine types, with our details on a second sheet', async () => {
+    routeSql([
+      [
+        /FROM forms\s+WHERE status IN/,
+        {
+          rows: [
+            { ...laptop, model: '20T6S0A100', serial_number: 'PF2ABC12' },
+            { ...laptop, id: 5, model: 'E14', serial_number: 'PF2XYZ99', status: 'available', name: null },
+          ],
+        },
+      ],
+    ]);
+
+    const res = await download();
+
+    expect(res.status).toBe(200);
+    const [, params] = callsOf(/FROM forms\s+WHERE status IN/)[0];
+    expect(params).toEqual(['%lenovo%', false]);
+    const book = XLSX.read(res.body, { type: 'buffer' });
+    expect(book.SheetNames).toEqual(['Serial Numbers', 'פרטים']);
+    expect(XLSX.utils.sheet_to_json(book.Sheets['Serial Numbers'])).toEqual([
+      { 'Serial Number': 'PF2ABC12', 'Machine Type': '20T6' },
+      { 'Serial Number': 'PF2XYZ99', 'Machine Type': '' },
+    ]);
+    expect(XLSX.utils.sheet_to_json(book.Sheets['פרטים'])[1]).toMatchObject({ עובד: 'ציוד פנוי' });
+  });
+
+  it('escapes the manufacturer and can include items that have a warranty', async () => {
+    await download('?manufacturer=a_b%25&all=1');
+    expect(callsOf(/FROM forms\s+WHERE status IN/)[0][1]).toEqual(['%a\\_b\\%%', true]);
+  });
+
+  it('answers 404 when there is nothing to check, and 403 to viewers', async () => {
+    const res = await request(app)
+      .get('/api/equipment/warranty-lookup-export')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe('לכל הציוד של lenovo כבר יש תאריך אחריות');
+    expect((await download('', viewerToken)).status).toBe(403);
+  });
+});
+
+describe('CSV warranty reports', () => {
+  it('keeps CSV dates as text so their order is detected, not guessed', () => {
+    const csv = Buffer.from('Serial Number,Start Date,End Date\nPF1,03/04/2021,03/14/2024\n');
+    const parsed = parsePurchaseFile(csv);
+    expect(parsed).toMatchObject({ dateOrder: 'mdy', dateOrderSource: 'file' });
+    expect(parsed.rows[0].values).toEqual({ purchase_date: '2021-03-04', warranty_until: '2024-03-14' });
   });
 });

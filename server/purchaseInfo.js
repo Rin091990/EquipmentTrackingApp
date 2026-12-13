@@ -18,9 +18,15 @@ const toIsoDate = (year, month, day) => {
   return `${year}-${pad(month)}-${pad(day)}`;
 };
 
-// Accepts YYYY-MM-DD, D/M/YYYY, D.M.YYYY, D-M-YYYY and Excel date serial numbers.
+// Year first (2024-01-15, 2024/1/15, optionally followed by a time).
+const YEAR_FIRST = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/;
+// Day and month first, in either order (15/01/2024, 01/15/2024, 15.1.2024).
+const YEAR_LAST = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ T].*)?$/;
+
+// Accepts YYYY-MM-DD (also with / or . and a time), D/M/YYYY, D.M.YYYY, D-M-YYYY and Excel
+// date serial numbers. order: 'dmy' (default, Israeli) or 'mdy' (US) for year-last dates.
 // Returns { value } ('YYYY-MM-DD' or null when empty) or { error }.
-const parseDate = (input, label) => {
+const parseDate = (input, label, order = 'dmy') => {
   if (input === undefined || input === null || String(input).trim() === '') return { value: null };
 
   let iso = null;
@@ -29,13 +35,35 @@ const parseDate = (input, label) => {
     iso = parsed ? toIsoDate(parsed.y, parsed.m, parsed.d) : null;
   } else {
     const text = String(input).trim();
-    const isoMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-    const localMatch = text.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
-    if (isoMatch) iso = toIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
-    else if (localMatch) iso = toIsoDate(Number(localMatch[3]), Number(localMatch[2]), Number(localMatch[1]));
+    const yearFirst = text.match(YEAR_FIRST);
+    const yearLast = text.match(YEAR_LAST);
+    if (yearFirst) iso = toIsoDate(Number(yearFirst[1]), Number(yearFirst[2]), Number(yearFirst[3]));
+    else if (yearLast) {
+      const [first, second, year] = [Number(yearLast[1]), Number(yearLast[2]), Number(yearLast[3])];
+      iso = order === 'mdy' ? toIsoDate(year, first, second) : toIsoDate(year, second, first);
+    }
   }
 
   return iso ? { value: iso } : { error: `${label} לא תקין: ${input}` };
+};
+
+// Day/month order of the year-last text dates in a list of cells: 'dmy', 'mdy', null when
+// every date reads the same both ways (or there are none), or 'mixed' when some dates are
+// clearly D/M and others clearly M/D.
+const detectDateOrder = (values) => {
+  let dmy = false;
+  let mdy = false;
+  values.forEach((value) => {
+    if (typeof value !== 'string') return;
+    const match = value.trim().match(YEAR_LAST);
+    if (!match) return;
+    if (Number(match[1]) > 12) dmy = true;
+    if (Number(match[2]) > 12) mdy = true;
+  });
+  if (dmy && mdy) return 'mixed';
+  if (dmy) return 'dmy';
+  if (mdy) return 'mdy';
+  return null;
 };
 
 const checkOrder = (purchaseDate, warrantyUntil) =>
@@ -66,4 +94,11 @@ const readPurchaseInput = (body = {}) => {
   };
 };
 
-module.exports = { parseDate, readPurchaseInput, checkOrder, cleanSupplier, MAX_SUPPLIER_LENGTH };
+module.exports = {
+  parseDate,
+  detectDateOrder,
+  readPurchaseInput,
+  checkOrder,
+  cleanSupplier,
+  MAX_SUPPLIER_LENGTH,
+};
