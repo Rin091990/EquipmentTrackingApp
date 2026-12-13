@@ -1976,12 +1976,17 @@ table tbody tr:hover {
 
 .dashboard-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 24px;
   margin-top: 24px;
 }
 
+.dashboard-columns > * {
+  min-width: 0;
+}
+
 .dashboard-columns .table-section {
+  grid-column: auto;
   margin-top: 0;
 }
 
@@ -2035,6 +2040,7 @@ table tbody tr:hover {
 
 .pending-item-actions select {
   flex: 1 1 220px;
+  width: 0;
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
@@ -2042,6 +2048,11 @@ table tbody tr:hover {
   background: var(--card-bg);
   color: var(--text);
   font: inherit;
+}
+
+.pending-item-actions .btn {
+  width: auto;
+  padding: 8px 20px;
 }
 
 .pending-item-empty {
