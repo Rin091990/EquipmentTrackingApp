@@ -15,6 +15,7 @@ import BuildingDetailsPage from './components/BuildingDetailsPage';
 import OfficeDetailsPage from './components/OfficeDetailsPage';
 import ItemHistoryPage from './components/ItemHistoryPage';
 import NetworkDashboardPage from './components/NetworkDashboardPage';
+import InventoryPage from './components/InventoryPage';
 import EquipmentWorkspacePage from './components/EquipmentWorkspacePage';
 import { buildBuildingDevices, employeeKey } from './networkDevices';
 
@@ -282,7 +283,8 @@ function App() {
         selectedSection === 'buildings' ||
         selectedSection === 'buildingDetails' ||
         selectedSection === 'officeDetails' ||
-        selectedSection === 'itemHistory')
+        selectedSection === 'itemHistory' ||
+        selectedSection === 'inventory')
     ) {
       fetchData();
       if (selectedSection === 'officeDetails' || selectedSection === 'buildingDetails') {
@@ -736,6 +738,21 @@ function App() {
         onOpen={openNetworkTarget}
         isAdmin={isAdmin}
         onNotify={showNotification}
+      />
+    );
+  }
+
+  if (selectedSection === 'inventory') {
+    return (
+      <InventoryPage
+        {...sharedDialogProps}
+        onBack={() => setSelectedSection('')}
+        onLogout={handleLogout}
+        api={api}
+        isAdmin={isAdmin}
+        rows={data}
+        onNotify={showNotification}
+        onEquipmentChanged={fetchData}
       />
     );
   }
