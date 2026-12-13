@@ -1,7 +1,7 @@
-import { equipmentStatusLabels } from '../constants';
+import { equipmentStatusLabels, normalizeEquipmentStatus } from '../constants';
 
 function StatusBadge({ status }) {
-  const normalizedStatus = status === 'scrapped' ? 'scrapped' : 'active';
+  const normalizedStatus = normalizeEquipmentStatus(status);
 
   return (
     <span className={`status-badge status-badge-${normalizedStatus}`}>

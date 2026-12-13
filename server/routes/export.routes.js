@@ -2,6 +2,7 @@ const express = require('express');
 const XLSX = require('xlsx');
 const client = require('../db');
 const { requireAuth, requireAdmin } = require('../auth');
+const { statusLabel } = require('../itemHistory');
 
 const router = express.Router();
 
@@ -20,7 +21,7 @@ router.get('/export', requireAuth, async (req, res) => {
       storage: row.storage || '',
       serial_number: row.serial_number || '',
       inventory_serial: row.inventory_serial || '',
-      status: row.status === 'scrapped' ? 'נגרט' : 'פעיל',
+      status: statusLabel(row.status),
       created_at: row.created_at,
     }));
 
@@ -87,7 +88,7 @@ router.post('/export-selected', requireAuth, requireAdmin, async (req, res) => {
       'אחסון': row.storage || '',
       'סיריאל': row.serial_number || '',
       'אינוונטר': row.inventory_serial || '',
-      'סטטוס': row.status === 'scrapped' ? 'נגרט' : 'פעיל',
+      'סטטוס': statusLabel(row.status),
       [exportColumn]: '',
     }));
 

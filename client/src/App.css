@@ -2001,3 +2001,105 @@ table tbody tr:hover {
   background: #fdecea;
   color: #b42318;
 }
+
+/* ---------- Equipment lifecycle (return / assign / scrap) ---------- */
+
+.status-badge-available {
+  background: #fff6e5;
+  color: #93370d;
+}
+
+.status-filter-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #e8eef5;
+}
+
+.status-filter-button {
+  padding: 6px 14px;
+  background: transparent;
+  color: var(--brand-navy);
+  font-size: 14px;
+}
+
+.status-filter-button:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.status-filter-button-active,
+.status-filter-button-active:hover {
+  background: var(--brand-navy);
+  color: white;
+}
+
+.lifecycle-dialog {
+  width: min(100%, 520px);
+}
+
+.lifecycle-items {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.lifecycle-items legend {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lifecycle-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.lifecycle-item input {
+  margin-top: 4px;
+}
+
+.lifecycle-item > span {
+  display: grid;
+  gap: 2px;
+}
+
+.lifecycle-item-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lifecycle-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lifecycle-form label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lifecycle-form input {
+  padding: 8px 10px;
+  border: 1px solid #cfd8e3;
+  border-radius: 6px;
+  font: inherit;
+  color: var(--text);
+}
+
+@media (max-width: 520px) {
+  .lifecycle-form {
+    grid-template-columns: 1fr;
+  }
+}

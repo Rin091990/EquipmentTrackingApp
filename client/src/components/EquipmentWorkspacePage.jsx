@@ -8,6 +8,12 @@ import DetailsPanel from './DetailsPanel';
 import EquipmentForm from './EquipmentForm';
 import ExcelImportForm from './ExcelImportForm';
 
+const STATUS_FILTERS = [
+  ['active', 'ציוד פעיל'],
+  ['available', 'ציוד פנוי'],
+  ['scrapped', 'ציוד גרוט'],
+];
+
 function EquipmentWorkspacePage({
   notification,
   onCloseNotification,
@@ -30,7 +36,7 @@ function EquipmentWorkspacePage({
   onImportFileChange,
   onImportSubmit,
   statusFilter,
-  onToggleStatusFilter,
+  onStatusFilterChange,
   searchTerm,
   onSearchTermChange,
   selectedRowIds,
@@ -84,9 +90,21 @@ function EquipmentWorkspacePage({
             <div className="table-header">
               <div className="table-title-actions">
                 <h2 aria-live="polite">הנתונים השמורים ({rows.length})</h2>
-                <button type="button" className="btn btn-status-filter" onClick={onToggleStatusFilter}>
-                  {statusFilter === 'active' ? 'ציוד גרוט' : 'ציוד פעיל'}
-                </button>
+                <div className="status-filter-group" role="group" aria-label="סינון לפי סטטוס">
+                  {STATUS_FILTERS.map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={`btn status-filter-button ${
+                        statusFilter === value ? 'status-filter-button-active' : ''
+                      }`}
+                      aria-pressed={statusFilter === value}
+                      onClick={() => onStatusFilterChange(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <input
                 aria-label="חיפוש נתונים שמורים"

@@ -4,6 +4,7 @@ function DeleteConfirmDialog({
   onConfirm,
   title = 'מחיקת רשומה',
   description = 'האם למחוק את הרשומה הזו?',
+  confirmLabel = 'מחק',
 }) {
   if (!open) return null;
 
@@ -23,7 +24,7 @@ function DeleteConfirmDialog({
             ביטול
           </button>
           <button type="button" className="btn btn-delete" onClick={onConfirm}>
-            מחק
+            {confirmLabel}
           </button>
         </div>
       </div>

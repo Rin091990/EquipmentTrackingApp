@@ -41,5 +41,18 @@ export const accessoryTypeLabels = {
 
 export const equipmentStatusLabels = {
   active: 'פעיל',
+  available: 'פנוי',
   scrapped: 'נגרט',
 };
+
+// active: assigned to an employee; available: returned, waiting for a new owner.
+export const normalizeEquipmentStatus = (status) =>
+  equipmentStatusLabels[status] ? status : 'active';
+
+const equipmentCategoryLabels = {
+  computer: 'מחשב',
+  phone: 'פלאפון',
+};
+
+export const equipmentCategoryLabel = (category) =>
+  equipmentCategoryLabels[category] || category || '';

@@ -2,6 +2,9 @@ const express = require('express');
 const XLSX = require('xlsx');
 const client = require('../db');
 const { requireAuth, requireAdmin } = require('../auth');
+const { withTransaction } = require('../networkHistory');
+const { recordItemHistory } = require('../itemHistory');
+const { releaseEquipmentPoints } = require('../equipmentRelease');
 
 const router = express.Router();
 
@@ -271,6 +274,16 @@ router.get('/history/:id', requireAuth, async (req, res) => {
   }
 });
 
+const changedBy = (req) => req.user?.username || 'admin';
+
+const trimOrNull = (value) => {
+  const text = String(value ?? '').trim();
+  return text || null;
+};
+
+const releasedMessage = (released) =>
+  released.length > 0 ? ` · ${released.length} נקודות בקיר שוחררו (הפורט נשמר)` : '';
+
 router.put('/update/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
@@ -288,128 +301,174 @@ router.put('/update/:id', requireAuth, requireAdmin, async (req, res) => {
 
     const currentRow = current.rows[0];
 
+    if (currentRow.status === 'available') {
+      return res.status(400).json({ error: 'ציוד פנוי משויך לעובד דרך "שיוך לעובד"' });
+    }
+
     if (currentRow.category === 'computer' && !inventorySerial) {
       return res.status(400).json({ error: 'חסר אינוונטר למחשב!' });
     }
 
-    const historyFields = [
-      { key: 'name', label: 'שם עובד', oldValue: currentRow.name, newValue: name },
-      { key: 'email', label: 'דוא"ל', oldValue: currentRow.email, newValue: email },
-      { key: 'building', label: 'מבנה', oldValue: currentRow.building, newValue: building },
-      { key: 'office', label: 'משרד', oldValue: currentRow.office, newValue: office },
-      {
-        key: 'status',
-        label: 'סטטוס',
-        oldValue: currentRow.status === 'scrapped' ? 'נגרט' : 'פעיל',
-        newValue: status === 'scrapped' ? 'נגרט' : 'פעיל',
-      },
-      {
-        key: 'inventory_serial',
-        label: 'אינוונטר',
-        oldValue: currentRow.inventory_serial,
-        newValue: currentRow.category === 'computer' ? inventorySerial : currentRow.inventory_serial,
-      },
-    ];
+    const { row, released } = await withTransaction(async (db) => {
+      // Scrapped equipment is no longer on the network. Equipment that moved to another
+      // building / office stays with its employee, but the wall points of the office it left
+      // keep their port with a note ("היה מחובר: מחשב"); the new office's point is linked later.
+      const scrapped = currentRow.status !== 'scrapped' && status === 'scrapped';
+      const moved =
+        currentRow.status !== 'scrapped' &&
+        (String(currentRow.building ?? '').trim() !== String(building).trim() ||
+          String(currentRow.office ?? '').trim() !== String(office).trim());
+      const releasedPoints =
+        scrapped || moved
+          ? await releaseEquipmentPoints(db, [currentRow], {
+              changedBy: changedBy(req),
+              // The employee left the old office if nothing else of theirs remains there.
+              employeeLeft: moved,
+            })
+          : [];
 
-    const changedFields = historyFields.filter(
-      (field) => String(field.oldValue || '') !== String(field.newValue || '')
-    );
-
-    const result = await client.query(
-      `UPDATE forms
-       SET name = $1,
-           email = $2,
-           building = $3,
-           office = $4,
-           status = $5,
-           inventory_serial = CASE WHEN category = 'computer' THEN $6 ELSE inventory_serial END
-       WHERE id = $7
-       RETURNING *`,
-      [name, email, building, office, status, inventorySerial, id]
-    );
-
-    if (changedFields.length > 0) {
-      const updatedRow = result.rows[0];
-
-      await client.query(
-        `INSERT INTO item_history
-          (
-            item_id,
-            serial_number,
-            inventory_serial,
-            field_name,
-            old_value,
-            new_value,
-            change_summary,
-            name,
-            email,
-            building,
-            office,
-            category,
-            status,
-            manufacturer,
-            model,
-            color,
-            storage,
-            previous_serial_number,
-            previous_inventory_serial,
-            previous_name,
-            previous_email,
-            previous_building,
-            previous_office,
-            previous_category,
-            previous_status,
-            previous_manufacturer,
-            previous_model,
-            previous_color,
-            previous_storage,
-            changed_by
-          )
-         VALUES (
-           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-           $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-           $21, $22, $23, $24, $25, $26, $27, $28, $29, $30
-         )`,
-        [
-          id,
-          updatedRow.serial_number,
-          updatedRow.inventory_serial,
-          changedFields.map((field) => field.label).join(', '),
-          changedFields
-            .map((field) => `${field.label}: ${field.oldValue || '-'}`)
-            .join(' | '),
-          changedFields
-            .map((field) => `${field.label}: ${field.newValue || '-'}`)
-            .join(' | '),
-          changedFields.map((field) => field.label).join(', '),
-          updatedRow.name,
-          updatedRow.email,
-          updatedRow.building,
-          updatedRow.office,
-          updatedRow.category,
-          updatedRow.status,
-          updatedRow.manufacturer,
-          updatedRow.model,
-          updatedRow.color,
-          updatedRow.storage,
-          currentRow.serial_number,
-          currentRow.inventory_serial,
-          currentRow.name,
-          currentRow.email,
-          currentRow.building,
-          currentRow.office,
-          currentRow.category,
-          currentRow.status,
-          currentRow.manufacturer,
-          currentRow.model,
-          currentRow.color,
-          currentRow.storage,
-          req.user?.username || 'admin',
-        ]
+      const result = await db.query(
+        `UPDATE forms
+         SET name = $1,
+             email = $2,
+             building = $3,
+             office = $4,
+             status = $5,
+             inventory_serial = CASE WHEN category = 'computer' THEN $6 ELSE inventory_serial END
+         WHERE id = $7
+         RETURNING *`,
+        [name, email, building, office, status, inventorySerial, id]
       );
+      const updatedRow = result.rows[0];
+      await recordItemHistory(db, currentRow, updatedRow, changedBy(req));
+      return { row: updatedRow, released: releasedPoints };
+    });
+
+    res.json({
+      message: `השינויים נשמרו בהצלחה!${releasedMessage(released)}`,
+      row,
+      releasedPoints: released,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Equipment returned by an employee (usually when leaving): it becomes available, without
+// owner or location, and its wall points keep the port with a note on what was connected.
+router.post('/equipment/return', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number) : [];
+    if (ids.length === 0 || ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+      return res.status(400).json({ error: 'לא נבחר ציוד להחזרה' });
     }
 
-    res.json({ message: 'השינויים נשמרו בהצלחה!', row: result.rows[0] });
+    const current = await client.query('SELECT * FROM forms WHERE id = ANY($1::int[])', [ids]);
+    if (current.rows.length !== new Set(ids).size) {
+      return res.status(404).json({ error: 'חלק מהציוד לא נמצא' });
+    }
+    const notActive = current.rows.find((row) => row.status !== 'active');
+    if (notActive) {
+      return res.status(400).json({ error: 'אפשר להחזיר רק ציוד פעיל שמשויך לעובד' });
+    }
+
+    const { rows, released } = await withTransaction(async (db) => {
+      const releasedPoints = await releaseEquipmentPoints(db, current.rows, {
+        changedBy: changedBy(req),
+        employeeLeft: true,
+      });
+      const updatedRows = [];
+      for (const before of current.rows) {
+        const result = await db.query(
+          `UPDATE forms
+           SET status = 'available', name = NULL, email = NULL, building = NULL, office = NULL
+           WHERE id = $1
+           RETURNING *`,
+          [before.id]
+        );
+        updatedRows.push(result.rows[0]);
+        await recordItemHistory(db, before, result.rows[0], changedBy(req));
+      }
+      return { rows: updatedRows, released: releasedPoints };
+    });
+
+    res.json({
+      message: `${rows.length} פריטים הוחזרו לציוד הפנוי${releasedMessage(released)}`,
+      rows,
+      releasedPoints: released,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Assigns an available item to an employee.
+router.post('/equipment/:id/assign', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const name = trimOrNull(req.body?.name);
+    const email = trimOrNull(req.body?.email);
+    const building = trimOrNull(req.body?.building);
+    const office = trimOrNull(req.body?.office);
+    if (!name || !email || !building || !office) {
+      return res.status(400).json({ error: 'יש למלא שם עובד, דוא"ל, מבנה ומשרד' });
+    }
+
+    const current = await client.query('SELECT * FROM forms WHERE id = $1', [req.params.id]);
+    if (current.rowCount === 0) {
+      return res.status(404).json({ error: 'הרשומה לא נמצאה' });
+    }
+    const before = current.rows[0];
+    if (before.status !== 'available') {
+      return res.status(400).json({ error: 'אפשר לשייך רק ציוד פנוי' });
+    }
+
+    const row = await withTransaction(async (db) => {
+      const result = await db.query(
+        `UPDATE forms
+         SET status = 'active', name = $1, email = $2, building = $3, office = $4
+         WHERE id = $5
+         RETURNING *`,
+        [name, email, building, office, before.id]
+      );
+      await recordItemHistory(db, before, result.rows[0], changedBy(req));
+      return result.rows[0];
+    });
+
+    res.json({ message: `הציוד שויך ל${name}`, row });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Marks an item (available or active) as scrapped.
+router.post('/equipment/:id/scrap', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const current = await client.query('SELECT * FROM forms WHERE id = $1', [req.params.id]);
+    if (current.rowCount === 0) {
+      return res.status(404).json({ error: 'הרשומה לא נמצאה' });
+    }
+    const before = current.rows[0];
+    if (before.status === 'scrapped') {
+      return res.status(400).json({ error: 'הציוד כבר מסומן כגרוט' });
+    }
+
+    const { row, released } = await withTransaction(async (db) => {
+      const releasedPoints = await releaseEquipmentPoints(db, [before], {
+        changedBy: changedBy(req),
+      });
+      const result = await db.query(
+        `UPDATE forms SET status = 'scrapped' WHERE id = $1 RETURNING *`,
+        [before.id]
+      );
+      await recordItemHistory(db, before, result.rows[0], changedBy(req));
+      return { row: result.rows[0], released: releasedPoints };
+    });
+
+    res.json({
+      message: `הציוד סומן כגרוט${releasedMessage(released)}`,
+      row,
+      releasedPoints: released,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -418,8 +477,19 @@ router.put('/update/:id', requireAuth, requireAdmin, async (req, res) => {
 router.delete('/delete/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    await client.query('DELETE FROM forms WHERE id = $1', [id]);
-    res.json({ message: '✅ נמחק בהצלחה!' });
+    const current = await client.query('SELECT * FROM forms WHERE id = $1', [id]);
+    if (current.rowCount === 0) {
+      return res.json({ message: '✅ נמחק בהצלחה!' });
+    }
+
+    const released = await withTransaction(async (db) => {
+      const releasedPoints = await releaseEquipmentPoints(db, current.rows, {
+        changedBy: changedBy(req),
+      });
+      await db.query('DELETE FROM forms WHERE id = $1', [id]);
+      return releasedPoints;
+    });
+    res.json({ message: `✅ נמחק בהצלחה!${releasedMessage(released)}`, releasedPoints: released });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
