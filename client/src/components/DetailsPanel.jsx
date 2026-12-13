@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import StatusBadge from './StatusBadge';
 import NetworkPointDialog from './NetworkPointDialog';
 import ReturnEquipmentDialog from './ReturnEquipmentDialog';
@@ -94,10 +95,50 @@ const copyText = (text) => {
   return Promise.resolve(copied);
 };
 
+// Explains what the serial button did. Rendered on document.body, so the tile's overflow
+// does not clip it; stays until closed (the user is usually in Lenovo's tab meanwhile).
+function SerialLookupNotice({ serial, copied, onClose }) {
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="serial-lookup-notice" role="status" aria-labelledby="serial-lookup-notice-title">
+      <div className="serial-lookup-notice-header">
+        <h4 id="serial-lookup-notice-title">{copied ? 'הסיריאל הועתק' : 'הסיריאל לא הועתק'}</h4>
+        <button type="button" className="details-panel-close" onClick={onClose} aria-label="סגור הסבר">
+          ×
+        </button>
+      </div>
+      {copied ? (
+        <p>
+          הסיריאל <bdi className="serial-lookup-notice-serial">{serial}</bdi> הועתק, ובכרטיסייה חדשה
+          נפתח דף בדיקת האחריות של Lenovo. שם לוחצים על שורת החיפוש ומדביקים עם{' '}
+          <bdi dir="ltr">
+            <kbd>Ctrl</kbd>+<kbd>V</kbd>
+          </bdi>
+          .
+        </p>
+      ) : (
+        <p>
+          הדפדפן לא איפשר להעתיק. בכרטיסייה החדשה של Lenovo מקלידים את הסיריאל:{' '}
+          <bdi className="serial-lookup-notice-serial">{serial}</bdi>
+        </p>
+      )}
+    </div>,
+    document.body
+  );
+}
+
 // A Lenovo serial: copies it and opens Lenovo's warranty lookup in a new tab, where it is
 // pasted with Ctrl+V. (A page on another site cannot be filled in from here.)
 function LenovoSerialButton({ serial }) {
   const [copied, setCopied] = useState(null);
+  const closeNotice = useCallback(() => setCopied(null), []);
 
   const handleClick = () => {
     // Copy first, while this page still has focus; open the tab in the same click so it is
@@ -117,11 +158,8 @@ function LenovoSerialButton({ serial }) {
       >
         {serial}
       </button>
-      <span className="serial-lookup-hint" role="status">
-        {copied === true && 'הועתק · הדבק ב-Lenovo עם Ctrl+V'}
-        {copied === false && 'לא הועתק · העתק ידנית'}
-        {copied === null && '↗ בדיקת אחריות ב-Lenovo'}
-      </span>
+      <span className="serial-lookup-hint">↗ בדיקת אחריות ב-Lenovo</span>
+      {copied !== null && <SerialLookupNotice serial={serial} copied={copied} onClose={closeNotice} />}
     </>
   );
 }

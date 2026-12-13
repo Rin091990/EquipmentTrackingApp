@@ -849,6 +849,58 @@ textarea:focus-visible,
   white-space: normal;
 }
 
+.serial-lookup-notice {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 1000;
+  width: min(calc(100% - 32px), 400px);
+  padding: 14px 16px 16px;
+  transform: translateX(-50%);
+  direction: rtl;
+  background: var(--card-bg);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--brand-cyan);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+
+.serial-lookup-notice-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.serial-lookup-notice h4 {
+  margin: 0;
+  color: var(--brand-navy);
+  font-size: 16px;
+}
+
+.serial-lookup-notice p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.serial-lookup-notice-serial {
+  font-weight: 700;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.serial-lookup-notice kbd {
+  padding: 1px 6px;
+  background: var(--page-bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 12px;
+  direction: ltr;
+}
+
 .network-dialog {
   width: min(100%, 440px);
   max-height: calc(100vh - 40px);

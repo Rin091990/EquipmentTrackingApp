@@ -130,7 +130,12 @@ it('copies a Lenovo serial and opens Lenovo warranty lookup', async () => {
     '_blank',
     'noopener,noreferrer'
   );
-  expect(screen.getByText('הועתק · הדבק ב-Lenovo עם Ctrl+V')).toBeInTheDocument();
+  const notice = screen.getByRole('status', { name: 'הסיריאל הועתק' });
+  expect(notice).toHaveTextContent('SN-4');
+  expect(notice).toHaveTextContent('Ctrl+V');
+
+  fireEvent.click(screen.getByRole('button', { name: 'סגור הסבר' }));
+  expect(screen.queryByRole('status', { name: 'הסיריאל הועתק' })).not.toBeInTheDocument();
 
   open.mockRestore();
   delete navigator.clipboard;
@@ -140,4 +145,22 @@ it('shows a plain serial for other manufacturers', async () => {
   await renderPanel(phone, jest.fn());
   expect(screen.queryByRole('button', { name: 'SN-4' })).not.toBeInTheDocument();
   expect(screen.getByText('SN-4')).toBeInTheDocument();
+});
+
+it('explains when the serial could not be copied, and closes with Escape', async () => {
+  const writeText = jest.fn().mockRejectedValue(new Error('denied'));
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+
+  await renderPanel(laptop, jest.fn());
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'SN-4' }));
+  });
+
+  expect(screen.getByRole('status', { name: 'הסיריאל לא הועתק' })).toHaveTextContent('SN-4');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('status', { name: 'הסיריאל לא הועתק' })).not.toBeInTheDocument();
+
+  open.mockRestore();
+  delete navigator.clipboard;
 });
