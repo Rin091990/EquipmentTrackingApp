@@ -2161,3 +2161,252 @@ table tbody tr:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Inventory count ---------- */
+
+.inventory-start,
+.inventory-counts,
+.inventory-view > section {
+  margin-top: 24px;
+}
+
+.inventory-hint {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.inventory-start-form,
+.inventory-scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.inventory-start-form label,
+.inventory-scan label {
+  display: grid;
+  flex: 1 1 160px;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.inventory-scan .inventory-scan-value {
+  flex: 3 1 240px;
+}
+
+.inventory-start-form select,
+.inventory-scan input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #cfd8e3;
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.inventory-scan input[readonly] {
+  background: var(--page-bg);
+}
+
+.inventory-start-form .btn,
+.inventory-scan .btn {
+  width: auto;
+  padding: 10px 24px;
+}
+
+.inventory-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inventory-header-top h2 {
+  margin: 0;
+}
+
+.inventory-progress {
+  margin-top: 16px;
+}
+
+.inventory-status,
+.inventory-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.inventory-status-open {
+  background: rgba(9, 184, 200, 0.12);
+  color: #06707a;
+}
+
+.inventory-status-done {
+  background: #eef1f5;
+  color: #475467;
+}
+
+.inventory-chip-pending {
+  background: #eef1f5;
+  color: #475467;
+}
+
+.inventory-chip-found {
+  background: #e6f8f5;
+  color: #087f70;
+}
+
+.inventory-chip-misplaced,
+.inventory-chip-extra {
+  background: #fff6e5;
+  color: #93370d;
+}
+
+.inventory-chip-missing {
+  background: #fff0f0;
+  color: #b42318;
+}
+
+.inventory-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.inventory-summary div {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.inventory-summary dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.inventory-summary dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.inventory-scan-result {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border-inline-start: 4px solid;
+  font-weight: 600;
+}
+
+.inventory-scan-result-good {
+  background: #e6f8f5;
+  border-color: #1f7a42;
+  color: #0b5d34;
+}
+
+.inventory-scan-result-info {
+  background: #eef1f5;
+  border-color: #667085;
+  color: #344054;
+}
+
+.inventory-scan-result-warning {
+  background: #fff6e5;
+  border-color: #b54708;
+  color: #93370d;
+}
+
+.inventory-scan-result-serious {
+  background: #fff0f0;
+  border-color: #b42318;
+  color: #912018;
+}
+
+.inventory-office + .inventory-office {
+  margin-top: 20px;
+}
+
+.inventory-office h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  font-size: 16px;
+}
+
+.inventory-office-count {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.inventory-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+
+.inventory-item .btn {
+  width: auto;
+  padding: 6px 14px;
+  font-size: 14px;
+}
+
+.inventory-check {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.inventory-check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.inventory-item-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inventory-item-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.inventory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.inventory-actions .btn {
+  width: auto;
+}
