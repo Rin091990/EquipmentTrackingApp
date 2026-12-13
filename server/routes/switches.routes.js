@@ -12,6 +12,13 @@ const { buildNetworkWorkbook } = require('../networkExport');
 const { SWITCH_USAGE_SQL, ISSUES_SQL, buildDashboard } = require('../networkDashboard');
 const { parseImportFile, planImport } = require('../wallPointsImport');
 const { POINT_SELECT, selectPoint } = require('../wallPoints');
+const {
+  NETWORK_CATEGORIES,
+  PENDING_EQUIPMENT_SQL,
+  FREE_POINTS_SQL,
+  buildPendingLinks,
+} = require('../pendingLinks');
+const { stripReleaseNote } = require('../equipmentRelease');
 
 const router = express.Router();
 
@@ -817,6 +824,85 @@ router.get('/network-dashboard', requireAuth, async (req, res) => {
     ]);
     res.json(buildDashboard(switchesResult.rows, issuesResult.rows));
   } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------- Equipment waiting for a wall point ----------
+
+router.get('/network-pending', requireAuth, async (req, res) => {
+  try {
+    const [equipmentResult, freePointsResult] = await Promise.all([
+      client.query(PENDING_EQUIPMENT_SQL, [NETWORK_CATEGORIES]),
+      client.query(FREE_POINTS_SQL),
+    ]);
+    res.json(buildPendingLinks(equipmentResult.rows, freePointsResult.rows));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Links a free point to equipment in the same building and office. By default the
+// "היה מחובר: ..." note is removed, since the point is in use again.
+router.post('/wall-points/:id/link', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const equipmentId = toPositiveInt(req.body?.equipmentId);
+    if (!equipmentId) return res.status(400).json({ error: 'מזהה ציוד לא תקין' });
+    const clearReleaseNote = req.body?.clearReleaseNote !== false;
+
+    const point = await selectPoint(client, req.params.id);
+    if (!point) return res.status(404).json({ error: 'הנקודה לא נמצאה' });
+    if (point.equipment_id || point.accessory_id || point.employee_name) {
+      return res.status(409).json({ error: 'הנקודה כבר מקושרת לציוד או לעובד' });
+    }
+
+    const networkSwitch = await findSwitch(point.switch_id);
+    const equipmentResult = await client.query(
+      `SELECT id, status, NULLIF(TRIM(name), '') AS name, NULLIF(TRIM(email), '') AS email,
+              TRIM(building) AS building, TRIM(office) AS office
+       FROM forms WHERE id = $1`,
+      [equipmentId]
+    );
+    const equipment = equipmentResult.rows[0];
+    if (!equipment) return res.status(404).json({ error: 'פריט הציוד לא נמצא' });
+    if (equipment.status !== 'active') {
+      return res.status(400).json({ error: 'אפשר לקשר לנקודה רק ציוד פעיל' });
+    }
+    if (equipment.building !== networkSwitch.building || equipment.office !== point.office) {
+      return res.status(400).json({
+        error: `הציוד רשום במבנה ${equipment.building || '-'} משרד ${equipment.office || '-'}, והנקודה במבנה ${networkSwitch.building} משרד ${point.office || '-'}`,
+      });
+    }
+
+    const row = await withTransaction(async (db) => {
+      // Only a point that is still free is linked (another user may have linked it meanwhile).
+      const updated = await db.query(
+        `UPDATE wall_points
+         SET equipment_id = $1, employee_name = $2, employee_email = $3, notes = $4
+         WHERE id = $5 AND equipment_id IS NULL AND accessory_id IS NULL AND employee_name IS NULL
+         RETURNING id`,
+        [
+          equipment.id,
+          equipment.name,
+          equipment.name ? equipment.email : null,
+          clearReleaseNote ? stripReleaseNote(point.notes) : point.notes,
+          point.id,
+        ]
+      );
+      if (updated.rows.length === 0) return null;
+
+      const linked = await selectPoint(db, point.id);
+      await recordHistory(
+        db,
+        pointHistoryEntry(req, networkSwitch, 'update', linked, diffFields(POINT_FIELDS, point, linked))
+      );
+      return linked;
+    });
+
+    if (!row) return res.status(409).json({ error: 'הנקודה כבר מקושרת לציוד או לעובד' });
+    res.json({ message: `נקודה ${row.point_label} קושרה לציוד`, row });
+  } catch (err) {
+    if (err.code === UNIQUE_VIOLATION) return sendUniqueViolation(res, err);
     res.status(500).json({ error: err.message });
   }
 });

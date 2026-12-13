@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import GlobalFeedback from './GlobalFeedback';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 import PageHeader from './PageHeader';
+import PendingLinksSection from './PendingLinksSection';
 import StatusMessage from './StatusMessage';
 
 const issueLabels = {
@@ -50,6 +51,8 @@ function NetworkDashboardPage({
   onLogout,
   api,
   onOpen,
+  isAdmin = false,
+  onNotify,
 }) {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -88,7 +91,7 @@ function NetworkDashboardPage({
       />
       <PageHeader
         title="דשבורד רשת"
-        subtitle="תפוסת פורטים ונקודות שדורשות טיפול"
+        subtitle="תפוסת פורטים, ציוד שממתין לנקודה ונקודות שדורשות טיפול"
         onBack={onBack}
         onLogout={onLogout}
       />
@@ -137,6 +140,15 @@ function NetworkDashboardPage({
               tone={totals.issueCount > 0 ? 'serious' : 'good'}
             />
           </section>
+
+          <PendingLinksSection
+            api={api}
+            isAdmin={isAdmin}
+            onOpen={onOpen}
+            onLinked={load}
+            onNotify={onNotify}
+            onLogout={onLogout}
+          />
 
           <section className="table-section" aria-labelledby="dashboard-buildings-title">
             <div className="table-header">

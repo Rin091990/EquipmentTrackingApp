@@ -734,6 +734,8 @@ function App() {
         onLogout={handleLogout}
         api={api}
         onOpen={openNetworkTarget}
+        isAdmin={isAdmin}
+        onNotify={showNotification}
       />
     );
   }

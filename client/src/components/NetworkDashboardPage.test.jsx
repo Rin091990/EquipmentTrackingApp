@@ -109,5 +109,5 @@ it('logs out on 401 and offers a retry on other errors', async () => {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'נסה שוב' }));
   });
-  expect(get).toHaveBeenCalledTimes(2);
+  expect(get.mock.calls.filter(([url]) => url === '/network-dashboard')).toHaveLength(2);
 });
