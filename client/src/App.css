@@ -2410,3 +2410,140 @@ table tbody tr:hover {
 .inventory-actions .btn {
   width: auto;
 }
+
+/* ---------- Purchase details, warranty and age alerts ---------- */
+
+.section-button {
+  position: relative;
+}
+
+.section-button-badge {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  min-width: 26px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff6e5;
+  color: #93370d;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.purchase-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 16px;
+  margin: 8px 0 20px;
+  padding: 12px 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.purchase-fields legend {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lifecycle-form .lifecycle-form-wide {
+  grid-column: 1 / -1;
+}
+
+.purchase-import-table th:nth-child(2) {
+  width: 110px;
+}
+
+.purchase-import-table th:nth-child(3) {
+  width: 170px;
+}
+
+.purchase-import-table td:nth-child(2),
+.purchase-import-table td:nth-child(3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.import-change-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.details-item-wide {
+  grid-column: span 2;
+}
+
+.details-item-wide dd {
+  white-space: normal;
+}
+
+.warranty-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.warranty-badge-good {
+  background: #e6f8f5;
+  color: #087f70;
+}
+
+.warranty-badge-warning {
+  background: #fff6e5;
+  color: #93370d;
+}
+
+.warranty-badge-serious {
+  background: #fff0f0;
+  color: #b42318;
+}
+
+.alerts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  margin-top: 24px;
+}
+
+.alerts-toolbar label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.alerts-toolbar select {
+  padding: 8px 10px;
+  border: 1px solid #cfd8e3;
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.alerts-toolbar .btn {
+  width: auto;
+  margin-inline-start: auto;
+}
+
+.alerts-missing {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-inline-start: 4px solid #667085;
+  border-radius: 8px;
+  background: #eef1f5;
+  color: #344054;
+}
+
+.app-container > .dashboard-columns + .table-section {
+  margin-top: 24px;
+}

@@ -160,6 +160,43 @@ function EquipmentForm({ form, onChange, onSubmit }) {
         )}
       </div>
 
+      <fieldset className="purchase-fields">
+        <legend>פרטי רכישה (לא חובה)</legend>
+        <div className="form-group">
+          <label htmlFor="equipment-purchase-date">תאריך רכישה:</label>
+          <input
+            id="equipment-purchase-date"
+            type="date"
+            name="purchaseDate"
+            value={form.purchaseDate}
+            onChange={onChange}
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="equipment-warranty-until">אחריות עד:</label>
+          <input
+            id="equipment-warranty-until"
+            type="date"
+            name="warrantyUntil"
+            min={form.purchaseDate || undefined}
+            value={form.warrantyUntil}
+            onChange={onChange}
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="equipment-supplier">ספק:</label>
+          <input
+            id="equipment-supplier"
+            type="text"
+            name="supplier"
+            placeholder="הזן ספק"
+            maxLength={255}
+            value={form.supplier}
+            onChange={onChange}
+          />
+        </div>
+      </fieldset>
+
       <button type="submit" className="btn btn-primary">
         שמור מידע
       </button>

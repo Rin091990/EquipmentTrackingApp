@@ -14,6 +14,7 @@ app.use('/api', require('./routes/accessories.routes'));
 app.use('/api', require('./routes/switches.routes'));
 app.use('/api', require('./routes/export.routes'));
 app.use('/api', require('./routes/inventory.routes'));
+app.use('/api', require('./routes/purchase.routes'));
 
 if (require.main === module) {
   app.listen(PORT, () => {

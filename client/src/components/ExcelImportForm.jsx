@@ -2,7 +2,10 @@ function ExcelImportForm({ importFile, importLoading, importResult, onFileChange
   return (
     <form className="excel-import-section" onSubmit={onSubmit}>
       <h3>ייבוא מאקסל</h3>
-      <p>הקובץ צריך לכלול כותרות כמו שם עובד, דוא"ל, מבנה, משרד, קטגוריה, יצרן, דגם, אחסון, סיריאל ואינוונטר.</p>
+      <p>
+        הקובץ צריך לכלול כותרות כמו שם עובד, דוא"ל, מבנה, משרד, קטגוריה, יצרן, דגם, אחסון, סיריאל
+        ואינוונטר. אפשר להוסיף גם תאריך רכישה, אחריות עד וספק.
+      </p>
 
       <div className="excel-import-controls">
         <input

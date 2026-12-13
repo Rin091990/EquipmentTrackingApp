@@ -4,7 +4,9 @@ import NetworkPointDialog from './NetworkPointDialog';
 import ReturnEquipmentDialog from './ReturnEquipmentDialog';
 import AssignEquipmentDialog from './AssignEquipmentDialog';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
+import PurchaseInfoDialog from './PurchaseInfoDialog';
 import { normalizeEquipmentStatus } from '../constants';
+import { ageText, formatIsoDate, warrantyState } from '../purchaseFormat';
 
 const clean = (value) => String(value ?? '').trim();
 const sameEmployee = (a, b) => clean(a.name) === clean(b.name) && clean(a.email) === clean(b.email);
@@ -65,6 +67,17 @@ function NetworkPointTiles({ points, onOpen }) {
   ));
 }
 
+function WarrantyText({ warrantyUntil }) {
+  const state = warrantyState(warrantyUntil);
+  if (state.tone === 'none') return '-';
+  const icon = state.tone === 'good' ? '✓' : '⚠';
+  return (
+    <span className={`warranty-badge warranty-badge-${state.tone}`}>
+      <span aria-hidden="true">{icon}</span> {state.text}
+    </span>
+  );
+}
+
 function DetailsPanel({
   detailsRow,
   isAdmin,
@@ -84,7 +97,7 @@ function DetailsPanel({
   onRequestError,
 }) {
   const [networkPoints, setNetworkPoints] = useState(null);
-  const [lifecycleDialog, setLifecycleDialog] = useState(null); // 'return' | 'assign' | 'scrap'
+  const [lifecycleDialog, setLifecycleDialog] = useState(null); // 'return' | 'assign' | 'scrap' | 'purchase'
   const [busy, setBusy] = useState(false);
   const closeLifecycleDialog = useCallback(() => setLifecycleDialog(null), []);
   const [openPoint, setOpenPoint] = useState(null);
@@ -166,6 +179,12 @@ function DetailsPanel({
   const scrapEquipment = () =>
     runLifecycleAction(() => api.post(`/equipment/${detailsRow.id}/scrap`), 'שגיאה בגריטה');
 
+  const savePurchaseInfo = (form) =>
+    runLifecycleAction(
+      () => api.patch(`/equipment/${detailsRow.id}/purchase`, form),
+      'שגיאה בשמירת פרטי הרכישה'
+    );
+
   const isDetailsEditing = editingId === detailsRow.id;
   const detailItems = [
     ['סטטוס', <StatusBadge status={detailsRow.status} />],
@@ -179,6 +198,15 @@ function DetailsPanel({
     ['סיריאל', detailsRow.serial_number],
     ['אינוונטר', detailsRow.category === 'computer' ? detailsRow.inventory_serial : '-'],
     ['תאריך', detailsRow.created_at ? new Date(detailsRow.created_at).toLocaleDateString('he-IL') : '-'],
+    [
+      'תאריך רכישה',
+      detailsRow.purchase_date
+        ? `${formatIsoDate(detailsRow.purchase_date)} (${ageText(detailsRow.purchase_date)})`
+        : '-',
+      'details-item-wide',
+    ],
+    ['אחריות', <WarrantyText warrantyUntil={detailsRow.warranty_until} />, 'details-item-wide'],
+    ['ספק', detailsRow.supplier],
   ];
 
   return (
@@ -210,6 +238,12 @@ function DetailsPanel({
             onCancel={closeLifecycleDialog}
             onConfirm={scrapEquipment}
           />
+          <PurchaseInfoDialog
+            item={lifecycleDialog === 'purchase' ? detailsRow : null}
+            onCancel={closeLifecycleDialog}
+            onConfirm={savePurchaseInfo}
+            busy={busy}
+          />
         </>
       )}
       <div className="details-panel-header">
@@ -228,8 +262,8 @@ function DetailsPanel({
       </div>
 
       <dl className="details-list">
-        {detailItems.map(([label, value]) => (
-          <div className="details-item" key={label}>
+        {detailItems.map(([label, value, className]) => (
+          <div className={`details-item ${className || ''}`} key={label}>
             <dt>{label}</dt>
             <dd>{value || '-'}</dd>
           </div>
@@ -337,6 +371,11 @@ function DetailsPanel({
               </>
             )}
           </>
+        )}
+        {isAdmin && !isDetailsEditing && (
+          <button type="button" className="btn btn-secondary" onClick={() => setLifecycleDialog('purchase')}>
+            פרטי רכישה
+          </button>
         )}
         <button type="button" className="btn btn-secondary" onClick={() => onOpenHistory(detailsRow)}>
           היסטוריה

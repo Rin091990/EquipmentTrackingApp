@@ -17,6 +17,9 @@ const ITEM_FIELDS = [
   ['office', 'משרד', (row) => row.office],
   ['status', 'סטטוס', (row) => statusLabel(row.status)],
   ['inventory_serial', 'אינוונטר', (row) => row.inventory_serial],
+  ['purchase_date', 'תאריך רכישה', (row) => row.purchase_date],
+  ['warranty_until', 'אחריות עד', (row) => row.warranty_until],
+  ['supplier', 'ספק', (row) => row.supplier],
 ];
 
 const changedItemFields = (before, after) =>

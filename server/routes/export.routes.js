@@ -22,6 +22,9 @@ router.get('/export', requireAuth, async (req, res) => {
       serial_number: row.serial_number || '',
       inventory_serial: row.inventory_serial || '',
       status: statusLabel(row.status),
+      purchase_date: row.purchase_date || '',
+      warranty_until: row.warranty_until || '',
+      supplier: row.supplier || '',
       created_at: row.created_at,
     }));
 
