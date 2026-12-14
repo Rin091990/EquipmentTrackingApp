@@ -840,6 +840,48 @@ textarea:focus-visible,
   outline: 3px solid var(--focus-ring);
 }
 
+.serial-lookup-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted, #64748b);
+  font-size: 0.72rem;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.serial-lookup-dialog {
+  width: min(100%, 420px);
+  border-top: 4px solid var(--brand-cyan);
+}
+
+.serial-lookup-dialog p {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.serial-lookup-serial {
+  font-weight: 700;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.serial-lookup-dialog kbd {
+  padding: 1px 6px;
+  background: var(--page-bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.serial-lookup-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 18px;
+}
+
 .network-dialog {
   width: min(100%, 440px);
   max-height: calc(100vh - 40px);
